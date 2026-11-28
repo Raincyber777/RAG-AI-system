@@ -205,6 +205,7 @@ export async function streamAsk(
   images?: File[],
   docs?: File[],
   signal?: AbortSignal,
+  onTrace?: (data: Record<string, unknown>) => void,
 ): Promise<ApiQaRecord | null> {
   let res: Response
   try {
@@ -270,7 +271,10 @@ export async function streamAsk(
         const payload = JSON.parse(dataStr)
         if (name === 'delta' && typeof payload.text === 'string') buf.text += payload.text
         else if (name === 'replace' && typeof payload.text === 'string') buf.text = payload.text
-        else if (name === 'status' && onStatus && typeof payload.stage === 'string') onStatus(payload.stage, payload.round)
+        else if (name === 'status' && typeof payload.stage === 'string') {
+          if (onStatus) onStatus(payload.stage, payload.round)
+          onTrace?.(payload) // 思考过程可视化：原始阶段帧（含检索得分等）交给页面渲染轨迹
+        }
         else if (name === 'done') return payload as ApiQaRecord
         else if (name === 'blocked') {
           buf.blocked = typeof payload.category === 'string' ? payload.category : 'blocked'
@@ -444,4 +448,52 @@ export const announcementApi = {
 export const legalApi = {
   get: (key: 'terms' | 'privacy') =>
     request<{ content: string; updated_at: string | null }>(`/legal/${key}/`),
+}
+
+// ---------- 学习中心：课表 / 学习画像 / AI 学习计划 ----------
+export interface ApiTimetableSlot {
+  id: number
+  weekday: number
+  start_time: string
+  end_time: string
+  course: string
+  location: string
+}
+
+export interface ApiStudyProfile {
+  wrongbook: {
+    total: number
+    by_course: Record<string, number>
+    weak_points: { knowledge: string; count: number }[]
+    recent: { course: string; type: string; stem: string; knowledge: string }[]
+  }
+  coverage: { notes: { course: string; title: string }[]; by_course: Record<string, number> }
+  qa_total: number
+  timetable_slots: number
+}
+
+export interface ApiStudyPlanDay {
+  day: number
+  theme: string
+  tasks: { text: string; minutes: number; ref: string }[]
+}
+
+export interface ApiStudyPlan {
+  id: number
+  summary: string
+  days: ApiStudyPlanDay[]
+  basis: Record<string, unknown>
+  created_at: string
+}
+
+export const studyApi = {
+  timetable: () => request<ApiTimetableSlot[]>('/study/timetable/'),
+  addSlot: (data: Omit<ApiTimetableSlot, 'id'>) =>
+    request<ApiTimetableSlot>('/study/timetable/', { method: 'POST', data }),
+  removeSlot: (id: number) => request<void>(`/study/timetable/${id}/`, { method: 'DELETE' }),
+  profile: () => request<ApiStudyProfile>('/study/profile/'),
+  plans: () => request<ApiStudyPlan[]>('/study/plan/'),
+  generatePlan: (days: number, minutesPerDay: number) =>
+    request<ApiStudyPlan>('/study/plan/', { method: 'POST', data: { days, minutes_per_day: minutesPerDay } }),
+  removePlan: (id: number) => request<void>(`/study/plan/${id}/`, { method: 'DELETE' }),
 }

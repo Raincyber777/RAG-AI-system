@@ -346,6 +346,7 @@ interface AskTask {
   stageCycle: number | null
   backendStage: boolean
   refineRound: number
+  trace: string[] // AI 思考轨迹：status 帧转人话按序累积（检索得分/证据审阅/引用校验）
   reveal: number
   lastMoveAt: number
   timer: number | null
@@ -412,6 +413,34 @@ function onTaskStatus(t: AskTask, stage: string, round?: number) {
     : stage === 'retrieving' ? 'searching'
     : stage === 'generating' ? 'composing'
     : (round ?? 1) > 1 ? 'refining' : 'thinking'
+}
+
+// 思考轨迹：status 帧转可读文本按序累积；检索回执带候选相似度（可解释性：三档阈值判定看得见）
+function traceLine(data: Record<string, unknown>): string | null {
+  const stage = String(data.stage ?? '')
+  const round = Number(data.round ?? 0)
+  switch (stage) {
+    case 'routing': return '路由判定：选择问答链路'
+    case 'reasoning': return round > 1 ? `第 ${round} 轮推理与工具调用` : '开始推理，决定检索策略'
+    case 'retrieving': return '检索课堂纪要片段…'
+    case 'retrieved': {
+      const scores = Array.isArray(data.scores) ? (data.scores as number[]).map((s) => s.toFixed(2)).join(' / ') : ''
+      return `检索回执：候选片段相似度 ${scores || '无'}${scores ? '（≥0.42 强相关）' : ''}`
+    }
+    case 'searching': return '课堂资料不足，联网补充检索'
+    case 'reviewing': return `证据审阅：保留 ${data.kept ?? 0} 条可引用来源`
+    case 'validating': return '引用与来源强制校验'
+    case 'analyzing': return '读取错题本与画像数据'
+    case 'planning': return `编排 ${data.days ?? ''} 天学习计划`
+    default: return null
+  }
+}
+
+function onTaskTrace(t: AskTask, data: Record<string, unknown>) {
+  const line = traceLine(data)
+  if (!line) return
+  t.trace.push(line)
+  if (t.msg) t.msg.trace = t.trace // 轨迹随任务推进同步到气泡，切会话回来不丢
 }
 
 /** 终止某个会话的生成：真正断开 SSE——后端断流兜底会把已生成内容收尾入库，
@@ -761,6 +790,7 @@ function askQuestion(text: string, images?: File[], docs?: File[]) {
     stageCycle: null,
     backendStage: false, // 阶段先走本地轮换，收到后端 status 帧再接管
     refineRound: 0,
+    trace: [],
     reveal: 0,
     lastMoveAt: Date.now(),
     timer: null,
@@ -770,7 +800,8 @@ function askQuestion(text: string, images?: File[], docs?: File[]) {
   if (isGuest.value) return // 游客态：startStream 走本地演示回答
   // 会话标识随提问入库（session_ref）：刷新后按会话拉回历史
   t.promise = streamAsk(activeSession.value?.noteId ?? null, text, t.buf, sid || undefined,
-      (stage, round) => onTaskStatus(t, stage, round), images, docs, t.abort.signal)
+      (stage, round) => onTaskStatus(t, stage, round), images, docs, t.abort.signal,
+      (data) => onTaskTrace(t, data))
     .then((record) => {
       t.buf.record = record
       return record
@@ -793,6 +824,7 @@ function startStream(t: AskTask) {
     time: now(),
   })
   t.msg = msg
+  if (t.trace.length) msg.trace = t.trace // 检索轨迹先于首字到达时补挂到气泡
   messagesFor(t.sid).push(msg)
   if (t.sid === activeSessionId.value) scrollToBottom()
 
@@ -1028,6 +1060,12 @@ function toggleVoice() {
 const openCitations = reactive<Record<string, boolean>>({})
 function toggleCitation(id: string) {
   openCitations[id] = !openCitations[id]
+}
+
+// AI 思考轨迹面板：默认展开（undefined 视为展开），用户可收起
+const openTraces = reactive<Record<string, boolean | undefined>>({})
+function toggleTrace(id: string) {
+  openTraces[id] = openTraces[id] === false ? undefined : false
 }
 
 function segLevel(score: number) {
@@ -1317,6 +1355,20 @@ onDeactivated(() => {
                 <div v-if="msg.content && (viewStage === 'validating' || viewStage === 'refining') && msg.id === viewStreamingId" class="stream-chip">
                   <AppIcon :name="STAGE_ICON[viewStage]" :size="12" />
                   {{ stageText(viewStage) }}…
+                </div>
+
+                <!-- AI 思考过程：status 帧轨迹（路由 / 检索得分 / 证据审阅 / 引用校验），可解释性可视化 -->
+                <div v-if="msg.trace?.length" class="cite-panel trace-panel">
+                  <button class="cite-toggle" @click="toggleTrace(msg.id)">
+                    <AppIcon name="spark" :size="14" />
+                    AI 思考过程
+                    <AppIcon name="chevron-down" :size="13" :style="{ transform: openTraces[msg.id] === false ? 'rotate(-180deg)' : '' }" />
+                  </button>
+                  <div v-if="openTraces[msg.id] !== false" class="trace-list">
+                    <div v-for="(line, i) in msg.trace" :key="i" class="trace-line">
+                      <span class="trace-no">{{ i + 1 }}</span>{{ line }}
+                    </div>
+                  </div>
                 </div>
 
                 <!-- 引用溯源：录音时间戳 / 图片来源 -->
@@ -1721,6 +1773,10 @@ onDeactivated(() => {
 
 /* ---------- 引用溯源 ---------- */
 .cite-panel { margin-top: 10px; }
+.trace-panel { margin-top: 8px; }
+.trace-list { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; background: var(--bg-soft, #f8fafc); border-radius: 10px; margin-top: 8px; }
+.trace-line { font-size: 12px; color: var(--ink-2, #4b5563); line-height: 1.5; display: flex; gap: 8px; align-items: baseline; }
+.trace-no { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--brand-soft, #ede9fe); color: var(--brand, #5645d4); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .cite-toggle {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12.5px; font-weight: 600; color: var(--slate);

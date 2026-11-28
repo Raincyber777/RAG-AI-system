@@ -48,6 +48,12 @@ const router = createRouter({
           meta: { title: '自创题练习' },
         },
         {
+          path: 'study',
+          name: 'study',
+          component: () => import('@/views/StudyCenterPage.vue'),
+          meta: { title: '学习中心' },
+        },
+        {
           path: 'dashboard',
           name: 'dashboard',
           component: () => import('@/views/DashboardPage.vue'),

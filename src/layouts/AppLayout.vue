@@ -15,6 +15,7 @@ import { userProfile } from '@/store/study'
 import { isGuest, role, logout as authLogout, showGuestHint, buildAdminSsoUrl } from '@/store/auth'
 import { refreshUnread, unreadCount } from '@/store/notice'
 import LogoMark from '@/components/LogoMark.vue'
+import FloatingChat from '@/components/FloatingChat.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -25,6 +26,7 @@ const navs = [
   { path: '/qa', icon: 'chat', label: '智能问答' },
   { path: '/notes', icon: 'book', label: '我的纪要' },
   { path: '/quiz', icon: 'edit', label: '自创题练习' },
+  { path: '/study', icon: 'activity', label: '学习中心' },
   { path: '/dashboard', icon: 'chart', label: '数据看板' },
   { path: '/announcements', icon: 'horn', label: '公告管理' },
   { path: '/settings', icon: 'sliders', label: '个人设置' },
@@ -208,6 +210,9 @@ function guestDrop(e: DragEvent) {
 
     <!-- 登录 / 注册弹窗（提示弹窗选择后打开，登录后原地恢复完整权限） -->
     <AuthModal />
+
+    <!-- 悬浮球快问：非问答页提供随时唤起的轻量对话（跨纪要自由对话链路） -->
+    <FloatingChat v-if="!isGuest" />
   </div>
 </template>
 

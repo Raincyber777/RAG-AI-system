@@ -170,6 +170,8 @@ export interface ChatMessage {
   attachments?: ChatAttachment[]
   /** 后端问答记录 id（历史消息操作同步用；本地新发消息在回答就绪后回填） */
   qaId?: number
+  /** AI 思考轨迹（status 帧转可读文本；仅本次会话内的实时回答携带，历史恢复无轨迹） */
+  trace?: string[]
   time: string
 }
 
