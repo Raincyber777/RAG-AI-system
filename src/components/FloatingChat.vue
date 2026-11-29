@@ -12,7 +12,7 @@ import { streamAsk, type ApiQaRecord } from '@/api'
 
 const BALL = 52          // 球径
 const EDGE_GAP = 8       // 拖拽时离视口边缘的最小间距
-const SNAP_HIDE = BALL * 0.75   // 收纳时藏进边缘的部分（露出 1/4）
+const SNAP_HIDE = BALL * 0.25   // 收纳时藏进边缘的部分（球体的 1/4 隐藏，露 3/4）
 const SNAP_ZONE = 64     // 距边缘多近算「贴近边缘」
 
 const route = useRoute()
@@ -75,7 +75,7 @@ function onPointerDown(e: PointerEvent) {
   moved = false
   ensurePos()
   offset = { x: e.clientX - pos.x, y: e.clientY - pos.y }
-  ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
 }
 
 function onPointerMove(e: PointerEvent) {
@@ -93,7 +93,7 @@ function onPointerMove(e: PointerEvent) {
 
 function onPointerUp(e: PointerEvent) {
   dragging = false
-  ;(e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
+  ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
   if (!moved) {
     toggle() // 没怎么动 → 当作点击
     return
