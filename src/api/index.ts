@@ -497,3 +497,38 @@ export const studyApi = {
     request<ApiStudyPlan>('/study/plan/', { method: 'POST', data: { days, minutes_per_day: minutesPerDay } }),
   removePlan: (id: number) => request<void>(`/study/plan/${id}/`, { method: 'DELETE' }),
 }
+
+/** AI 导出类型：Word 复习提纲 / PPT 汇报 / Word 学习分析报告 / Excel 错题统计 */
+export type StudyExportKind = 'docx-outline' | 'pptx-report' | 'docx-report' | 'xlsx-wrongbook'
+
+/** AI 导出：响应为文件流，解析 Content-Disposition 里的中文文件名后触发浏览器下载 */
+export async function exportStudyFile(kind: StudyExportKind, noteId?: number): Promise<void> {
+  const res = await fetch(`${BASE}/study/export/`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+    body: JSON.stringify({ kind, ...(noteId ? { note_id: noteId } : {}) }),
+  })
+  if (!res.ok) {
+    let detail = `导出失败（${res.status}）`
+    try {
+      const data = await res.json()
+      if (typeof data.detail === 'string') detail = data.detail
+    } catch {
+      // 非 JSON 错误体，保留默认文案
+    }
+    throw new Error(detail)
+  }
+  const blob = await res.blob()
+  const cd = res.headers.get('Content-Disposition') || ''
+  let name = '导出文件'
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(cd)
+  const plain = /filename="?([^";]+)"?/i.exec(cd)
+  if (utf8) name = decodeURIComponent(utf8[1] ?? name)
+  else if (plain) name = plain[1] ?? name
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
+}

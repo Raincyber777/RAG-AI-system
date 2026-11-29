@@ -7,10 +7,14 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import {
+  exportStudyFile,
+  notesApi,
   studyApi,
+  type ApiNote,
   type ApiStudyPlan,
   type ApiStudyProfile,
   type ApiTimetableSlot,
+  type StudyExportKind,
 } from '@/api'
 
 const WEEKDAYS = ['', '周一', '周二', '周三', '周四', '周五', '周六', '周日'] as const
@@ -154,11 +158,45 @@ function fmtTime(value: string): string {
   return new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
+// ---------- AI 导出（Word 提纲 / PPT 汇报 / 分析报告 / Excel 统计） ----------
+const myNotes = ref<ApiNote[]>([])
+const exportNoteId = ref<number | null>(null)
+const exporting = ref<StudyExportKind | null>(null)
+const exportError = ref('')
+
+const EXPORTS: { kind: StudyExportKind; label: string; icon: string; needsNote: boolean }[] = [
+  { kind: 'docx-outline', label: '复习提纲 Word', icon: 'file', needsNote: true },
+  { kind: 'pptx-report', label: '汇报 PPT', icon: 'layers', needsNote: true },
+  { kind: 'docx-report', label: '学习分析报告', icon: 'edit', needsNote: false },
+  { kind: 'xlsx-wrongbook', label: '错题统计 Excel', icon: 'chart', needsNote: false },
+]
+
+async function doExport(item: (typeof EXPORTS)[number]) {
+  if (exporting.value) return
+  if (item.needsNote && !exportNoteId.value) {
+    exportError.value = '先选择一份纪要再导出'
+    return
+  }
+  exporting.value = item.kind
+  exportError.value = ''
+  try {
+    await exportStudyFile(item.kind, item.needsNote ? exportNoteId.value! : undefined)
+  } catch (err) {
+    exportError.value = (err as Error).message || '导出失败，请稍后再试'
+  } finally {
+    exporting.value = null
+  }
+}
+
 onMounted(async () => {
   const jobs = [
     studyApi.profile().then((p) => (profile.value = p)).catch(() => {}),
     studyApi.timetable().then((s) => (slots.value = s)).catch(() => {}),
     studyApi.plans().then((p) => (plans.value = p)).catch(() => {}),
+    notesApi.list().then((all) => {
+      myNotes.value = all
+      if (all.length) exportNoteId.value = all[0]!.id
+    }).catch(() => {}),
   ]
   await Promise.allSettled(jobs)
   profileLoading.value = false
@@ -246,6 +284,32 @@ onMounted(async () => {
           <button class="btn btn-primary btn-sm" type="button" @click="addSlot">添加</button>
         </div>
         <p v-if="slotError" class="field-hint error">{{ slotError }}</p>
+      </section>
+
+      <!-- AI 导出 -->
+      <section class="card">
+        <div class="h4 mb-sm">AI 导出</div>
+        <p class="text-caption mb-sm">纪要一键变提纲和幻灯，学习数据导出成表格。</p>
+        <label class="plan-ctl mb-sm">
+          <span>选择纪要（提纲 / PPT 用）</span>
+          <select v-model.number="exportNoteId" class="input export-select">
+            <option v-for="n in myNotes" :key="n.id" :value="n.id">{{ n.course }} · {{ n.title }}</option>
+          </select>
+        </label>
+        <div class="export-btns">
+          <button
+            v-for="item in EXPORTS"
+            :key="item.kind"
+            class="btn btn-secondary btn-sm"
+            type="button"
+            :disabled="exporting !== null"
+            @click="doExport(item)"
+          >
+            <AppIcon :name="item.icon" :size="14" />
+            {{ exporting === item.kind ? '生成中…' : item.label }}
+          </button>
+        </div>
+        <p v-if="exportError" class="field-hint error">{{ exportError }}</p>
       </section>
 
       <!-- AI 学习计划 -->
@@ -368,4 +432,7 @@ onMounted(async () => {
 .plan-task-text { font-size: 13px; line-height: 1.5; }
 .plan-task.done .plan-task-text { text-decoration: line-through; opacity: 0.55; }
 .plan-task-min, .plan-task-ref { font-style: normal; font-size: 11px; color: var(--ink-2, #6b7280); margin-left: 6px; }
+.export-select { width: 100%; max-width: 320px; }
+.export-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.mb-sm { margin-bottom: 12px; }
 </style>
