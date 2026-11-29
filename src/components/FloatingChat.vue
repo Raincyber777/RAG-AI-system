@@ -73,6 +73,8 @@ function onResize() {
 function onPointerDown(e: PointerEvent) {
   dragging = true
   moved = false
+  e.preventDefault() // 阻止原生文字选择/拖拽接管指针
+  document.body.classList.add('fc-dragging')
   ensurePos()
   offset = { x: e.clientX - pos.x, y: e.clientY - pos.y }
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
@@ -93,6 +95,7 @@ function onPointerMove(e: PointerEvent) {
 
 function onPointerUp(e: PointerEvent) {
   dragging = false
+  document.body.classList.remove('fc-dragging')
   ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
   if (!moved) {
     toggle() // 没怎么动 → 当作点击
@@ -189,6 +192,11 @@ function stop() {
   abort?.abort()
 }
 
+function onPointerCancel() {
+  dragging = false
+  document.body.classList.remove('fc-dragging')
+}
+
 // stage 帧转一句话轨迹（与问答页口径一致）
 function traceLine(stage: string, data: Record<string, unknown>): string | null {
   const round = Number(data.round ?? 0)
@@ -279,7 +287,7 @@ let abort: AbortController | null = null
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
-      @pointercancel="dragging = false"
+      @pointercancel="onPointerCancel"
     >
       <AppIcon :name="open ? 'x' : 'spark'" :size="22" />
     </button>
@@ -314,4 +322,9 @@ let abort: AbortController | null = null
 .fc-send.stop { background: var(--danger, #dc2626); }
 .fc-panel-enter-active, .fc-panel-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }
 .fc-panel-enter-from, .fc-panel-leave-to { opacity: 0; transform: translateY(10px) scale(0.98); }
+</style>
+
+<style>
+/* 拖拽期间全局禁文字选择（scoped 覆盖不到 body） */
+body.fc-dragging, body.fc-dragging * { user-select: none !important; cursor: grabbing !important; }
 </style>
