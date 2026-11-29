@@ -146,10 +146,17 @@ const panelStyle = computed(() => {
   ensurePos()
   const vw = window.innerWidth
   const vh = window.innerHeight
+  const ph = Math.min(540, vh - 24)   // 面板高度自适应小屏，保证完整显示
   const onRight = pos.x + BALL / 2 > vw / 2
-  const left = onRight ? Math.max(12, pos.x - 380 - 14) : Math.min(pos.x + BALL + 14, vw - 380 - 12)
-  const bottom = Math.max(12, vh - pos.y - BALL + 6)
-  return { left: `${left}px`, bottom: `${bottom}px` }
+  // 横向：面板贴着球的远侧，再钳进视口
+  let left = onRight ? pos.x - 380 - 14 : pos.x + BALL + 14
+  left = Math.min(Math.max(left, 12), Math.max(12, vw - 380 - 12))
+  // 纵向：优先放球下方，空间不够放上方，最终钳进视口——球在哪都不会被遮
+  const spaceBelow = vh - (pos.y + BALL) - 12
+  const spaceAbove = pos.y - 12
+  let top = spaceBelow >= ph || spaceBelow >= spaceAbove ? pos.y + BALL + 14 : pos.y - ph - 14
+  top = Math.min(Math.max(top, 12), Math.max(12, vh - ph - 12))
+  return { left: `${left}px`, top: `${top}px`, height: `${ph}px` }
 })
 
 function toggle() {

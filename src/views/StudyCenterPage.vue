@@ -332,25 +332,23 @@ onMounted(async () => {
 <template>
   <div class="page">
     <header class="page-head study-head">
-      <div class="study-head-row">
-        <div>
-          <h1 class="h2">学习中心</h1>
-          <p class="text-sm">课表、计划，和学习数据一站式管理</p>
-        </div>
-        <nav class="study-tabs">
-          <button
-            v-for="t in TABS"
-            :key="t.key"
-            class="study-tab"
-            :class="{ active: tab === t.key }"
-            type="button"
-            @click="tab = t.key"
-          >
-            <AppIcon :name="t.icon" :size="15" />
-            {{ t.label }}
-          </button>
-        </nav>
+      <div>
+        <h1 class="h2">学习中心</h1>
+        <p class="text-sm">课表、计划，和学习数据一站式管理</p>
       </div>
+      <nav class="study-tabs">
+        <button
+          v-for="t in TABS"
+          :key="t.key"
+          class="study-tab"
+          :class="{ active: tab === t.key }"
+          type="button"
+          @click="tab = t.key"
+        >
+          <AppIcon :name="t.icon" :size="16" />
+          {{ t.label }}
+        </button>
+      </nav>
     </header>
 
     <Transition name="tab-fade" mode="out-in">
@@ -363,18 +361,18 @@ onMounted(async () => {
           </div>
           <div class="panel-actions">
             <el-upload :show-file-list="false" accept=".xlsx,.xlsm" :auto-upload="false" :on-change="(f: any) => f.raw && onImportExcel(f.raw)">
-              <el-button size="small" class="import-btn">
+              <button class="btn btn-primary btn-sm" type="button">
                 <AppIcon name="download" :size="13" style="margin-right: 5px" />
                 导入 Excel
-              </el-button>
+              </button>
             </el-upload>
-            <button class="btn btn-secondary btn-sm" type="button" @click="addGridColumn">＋ 添加列</button>
-            <button class="btn btn-secondary btn-sm" type="button" @click="addGridRow">＋ 添加行</button>
-            <button class="btn btn-secondary btn-sm" type="button" @click="createBackup">备份课表</button>
-            <button class="btn btn-secondary btn-sm" type="button" @click="openBackups">查看备份</button>
             <button class="btn btn-primary btn-sm" type="button" :disabled="gridSaving" @click="saveGrid">
               {{ gridSaving ? '保存中…' : '保存课表' }}
             </button>
+            <button class="btn btn-secondary btn-sm" type="button" @click="createBackup">备份课表</button>
+            <button class="btn btn-secondary btn-sm" type="button" @click="openBackups">查看备份</button>
+            <button class="btn btn-secondary btn-sm" type="button" @click="addGridRow">＋ 添加行</button>
+            <button class="btn btn-secondary btn-sm" type="button" @click="addGridColumn">＋ 添加列</button>
           </div>
         </div>
 
@@ -502,7 +500,7 @@ onMounted(async () => {
     </Transition>
 
     <!-- 课表备份弹窗：查看 / 使用 / 重命名 / 删除 -->
-    <el-dialog v-model="backupsDialog" title="课表备份" width="560px">
+    <el-dialog v-model="backupsDialog" title="课表备份" width="820px">
       <div v-if="backupsLoading" class="text-caption">加载中…</div>
       <div v-else-if="!backups.length" class="text-caption">还没有备份。点「备份课表」把当前课表存一份。</div>
       <div v-else class="backup-list">
@@ -526,17 +524,19 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.study-head { margin-bottom: 22px; }
-.study-head-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; }
-.study-tabs { display: flex; gap: 6px; background: var(--bg-soft, #f7f7f5); padding: 5px; border-radius: 14px; }
-.study-tab { display: flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 9px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--ink-2, #4b5563); cursor: pointer; transition: all 0.18s ease; }
+.study-head { margin-bottom: 20px; padding-bottom: 6px; }
+.study-tabs { display: flex; gap: 8px; margin-top: 18px; background: var(--bg-soft, #f7f7f5); padding: 6px; border-radius: 14px; width: fit-content; }
+.study-tab { display: flex; align-items: center; gap: 7px; border: none; background: transparent; padding: 10px 24px; border-radius: 11px; font-size: 14.5px; font-weight: 600; color: var(--ink-2, #4b5563); cursor: pointer; transition: all 0.18s ease; }
 .study-tab:hover { color: var(--brand, #5645d4); }
 .study-tab.active { background: #fff; color: var(--brand, #5645d4); box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08); }
-.import-btn { --el-button-border-color: var(--brand, #5645d4); --el-button-text-color: var(--brand, #5645d4); --el-button-hover-bg-color: var(--brand-soft, #f2f0ff); font-weight: 600; }
-.backup-list { display: flex; flex-direction: column; gap: 10px; }
-.backup-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 10px 14px; }
-.backup-name { font-size: 14px; font-weight: 600; }
-.backup-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.grid-scroll { max-height: 580px; overflow: auto; }
+.grid-head-input { min-width: 160px; padding: 13px 16px; font-size: 14px; }
+.grid-cell-input { min-width: 160px; padding: 12px 16px; font-size: 14px; }
+.grid-table td { height: 46px; }
+.backup-list { display: flex; flex-direction: column; gap: 12px; }
+.backup-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 14px 18px; }
+.backup-name { font-size: 15px; font-weight: 600; }
+.backup-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .tab-panel { margin: 0; }
 .tab-fade-enter-active, .tab-fade-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
 .tab-fade-enter-from, .tab-fade-leave-to { opacity: 0; transform: translateY(10px); }
