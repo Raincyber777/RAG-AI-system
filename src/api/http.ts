@@ -21,9 +21,12 @@ export function setAuthExpiredHandler(fn: (() => void) | null) {
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** 后端错误体原文（409 查重等业务分支需要 code/existing_id 等字段） */
+  data?: Record<string, unknown>
+  constructor(status: number, message: string, data?: Record<string, unknown>) {
     super(message)
     this.status = status
+    this.data = data
   }
 }
 
@@ -45,8 +48,10 @@ export function clearTokens() {
 /** DRF 错误响应 → 可读文案（{detail} 或 {字段: [提示]}） */
 async function toApiError(res: Response): Promise<ApiError> {
   let message = `请求失败（${res.status}）`
+  let payload: Record<string, unknown> | undefined
   try {
     const data = await res.json()
+    if (data && typeof data === 'object') payload = data as Record<string, unknown>
     if (typeof data.detail === 'string') message = data.detail
     else if (data && typeof data === 'object') {
       const first = Object.values(data as Record<string, unknown>)[0]
@@ -55,7 +60,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     // 忽略非 JSON 响应体
   }
-  return new ApiError(res.status, message)
+  return new ApiError(res.status, message, payload)
 }
 
 /** 用 refresh 换新 access；成功返回 true */

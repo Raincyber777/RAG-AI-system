@@ -1,30 +1,27 @@
 <script setup lang="ts">
 /**
- * 学习中心：顶部导航三板块（课程表 / 学习计划 / AI 生成），切换丝滑过渡
- * - 课程表：自由大表格（表头/行列可增删、单元格编辑、Excel 导入、整表保存），AI 规划会读这张表
+ * 学习中心：顶部导航（课程表 / 学习计划），切换丝滑过渡
+ * - 课程表：自由大表格（表头/行列可增删、单元格编辑、Excel 导入即覆盖、备份体系），AI 规划会读这张表
  * - 学习计划：学习画像速览 + AI 计划生成与打卡
- * - AI 生成：类 AI PPT 工具的独立工作台——纪要（可选）+ 需求描述 → Word/PPT/Excel 下载
+ * - AI 文件生成在「智能问答」对话内（千问/豆包式：提出需求 → 回答气泡附下载卡片）
  */
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
 import {
-  exportStudyFile,
-  notesApi,
+  gridBackupApi,
   studyApi,
-  type ApiNote,
+  type ApiGridBackup,
   type ApiStudyPlan,
   type ApiStudyProfile,
-  type StudyExportKind,
   type StudyGrid,
 } from '@/api'
 
 const TABS = [
   { key: 'grid', label: '课程表', icon: 'layers' },
   { key: 'plan', label: '学习计划', icon: 'check' },
-  { key: 'ai', label: 'AI 生成', icon: 'spark' },
 ] as const
-const tab = ref<'grid' | 'plan' | 'ai'>('grid')
+const tab = ref<'grid' | 'plan'>('grid')
 
 // ---------- 学习画像（学习计划板块顶部速览） ----------
 const profile = ref<ApiStudyProfile | null>(null)
@@ -106,7 +103,7 @@ function onImportExcel(file: File) {
     .then((res) => {
       grid.headers = res.grid.headers
       grid.rows = res.grid.rows
-      ElMessage.success('导入成功，记得点「保存课表」')
+      ElMessage.success('已导入并覆盖当前课表（想留存当前版本可先「备份课表」）')
     })
     .catch(() => ElMessage.error('导入失败：请上传 .xlsx 文件'))
   return false // 阻止 el-upload 自动上传的默认行为由 http-request 接管
@@ -207,38 +204,117 @@ function fmtTime(value: string): string {
   return new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
-// ---------- AI 生成（独立工作台） ----------
-const myNotes = ref<ApiNote[]>([])
-const exportKind = ref<StudyExportKind>('pptx-report')
-const exportNoteId = ref<number | null>(null)
-const exportTopic = ref('')
-const exporting = ref(false)
+// ---------- 课表备份 ----------
+const backups = ref<ApiGridBackup[]>([])
+const backupsDialog = ref(false)
+const backupsLoading = ref(false)
 
-const KINDS: { kind: StudyExportKind; label: string; desc: string; icon: string }[] = [
-  { kind: 'pptx-report', label: '汇报 PPT', desc: '自动排版封面与要点页', icon: 'layers' },
-  { kind: 'docx-outline', label: '复习提纲 Word', desc: '章节化提纲，可直接打印', icon: 'file' },
-  { kind: 'docx-report', label: '学习分析报告', desc: '基于你的错题与覆盖数据', icon: 'edit' },
-  { kind: 'xlsx-wrongbook', label: '错题统计 Excel', desc: '错题明细/薄弱点/课表三张表', icon: 'chart' },
-]
-
-const needsSource = computed(() => exportKind.value !== 'xlsx-wrongbook')
-
-async function doExport() {
-  if (exporting.value) return
-  const noteId = needsSource.value ? exportNoteId.value ?? undefined : undefined
-  const topic = exportTopic.value.trim()
-  if (!noteId && !topic && exportKind.value !== 'xlsx-wrongbook') {
-    ElMessage.warning('选择一份纪要，或写几句需求描述')
-    return
-  }
-  exporting.value = true
+async function refreshBackups() {
+  backupsLoading.value = true
   try {
-    await exportStudyFile(exportKind.value, { noteId, topic })
-    ElMessage.success('已生成并开始下载')
-  } catch (err) {
-    ElMessage.error((err as Error).message || '导出失败，请稍后再试')
+    backups.value = await gridBackupApi.list()
+  } catch {
+    ElMessage.error('备份列表加载失败')
   } finally {
-    exporting.value = false
+    backupsLoading.value = false
+  }
+}
+
+async function openBackups() {
+  backupsDialog.value = true
+  await refreshBackups()
+}
+
+async function createBackup() {
+  let name = ''
+  try {
+    const { value } = await ElMessageBox.prompt(
+      '备份会记录当前课表的完整内容，之后可以随时恢复。',
+      '备份课表',
+      {
+        inputValue: `课表备份 ${new Date().toLocaleDateString('zh-CN')}`,
+        inputPattern: /\S+/,
+        inputErrorMessage: '名称不能为空',
+        confirmButtonText: '确认备份',
+        cancelButtonText: '取消',
+      },
+    )
+    name = value.trim()
+  } catch {
+    return // 用户取消
+  }
+  try {
+    const res = await gridBackupApi.create(name)
+    ElMessage.success(res.overwritten ? `已覆盖旧命名备份「${name}」` : '备份成功')
+    await refreshBackups()
+  } catch (err) {
+    const apiErr = err as { status?: number; data?: { code?: string; existing_id?: number; existing_name?: string }; message?: string }
+    if (apiErr?.status === 409 && apiErr.data?.code === 'duplicate') {
+      ElMessage.info(apiErr.message || '该表格已经备份过了')
+      return
+    }
+    if (apiErr?.status === 409 && apiErr.data?.code === 'rename_confirm') {
+      try {
+        await ElMessageBox.confirm(
+          `${apiErr.message}。要用新名字「${name}」覆盖这份旧备份吗？`,
+          '表格此前已备份',
+          { confirmButtonText: '覆盖旧命名', cancelButtonText: '不备份了', type: 'warning' },
+        )
+        const res = await gridBackupApi.create(name, apiErr.data?.existing_id)
+        ElMessage.success(`已用「${name}」覆盖旧备份`)
+        await refreshBackups()
+      } catch (confirmErr) {
+        if (confirmErr !== 'cancel' && (confirmErr as Error)?.message) {
+          ElMessage.error((confirmErr as Error).message)
+        }
+      }
+      return
+    }
+    ElMessage.error(apiErr?.message || '备份失败，请稍后再试')
+  }
+}
+
+async function useBackup(id: number) {
+  try {
+    const res = await gridBackupApi.use(id)
+    grid.headers = res.grid.headers
+    grid.rows = res.grid.rows
+    backupsDialog.value = false
+    ElMessage.success('已用备份覆盖当前课表')
+  } catch {
+    ElMessage.error('恢复失败，请稍后再试')
+  }
+}
+
+async function renameBackup(id: number, oldName: string) {
+  try {
+    const { value } = await ElMessageBox.prompt('修改备份名称', '重命名备份', {
+      inputValue: oldName,
+      inputPattern: /\S+/,
+      inputErrorMessage: '名称不能为空',
+      confirmButtonText: '确认',
+      cancelButtonText: '取消',
+    })
+    await gridBackupApi.rename(id, value.trim())
+    await refreshBackups()
+    ElMessage.success('已重命名')
+  } catch (err) {
+    if ((err as Error)?.message && err !== 'cancel') ElMessage.error((err as Error).message)
+  }
+}
+
+async function deleteBackup(id: number) {
+  try {
+    await ElMessageBox.confirm('删除后不可恢复，确定删除这份备份吗？', '删除备份', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await gridBackupApi.remove(id)
+    await refreshBackups()
+    ElMessage.success('已删除')
+  } catch (err) {
+    if (err !== 'cancel' && (err as Error)?.message) ElMessage.error((err as Error).message)
   }
 }
 
@@ -247,7 +323,6 @@ onMounted(async () => {
     studyApi.profile().then((p) => (profile.value = p)).catch(() => {}),
     studyApi.plans().then((p) => (plans.value = p)).catch(() => {}),
     loadGrid(),
-    notesApi.list().then((all) => (myNotes.value = all)).catch(() => {}),
   ]
   await Promise.allSettled(jobs)
   profileLoading.value = false
@@ -256,27 +331,27 @@ onMounted(async () => {
 
 <template>
   <div class="page">
-    <header class="page-head">
-      <div>
-        <h1 class="h2">学习中心</h1>
-        <p class="text-sm">课表、计划，和像 AI 助手一样帮你把想法变成文件</p>
+    <header class="page-head study-head">
+      <div class="study-head-row">
+        <div>
+          <h1 class="h2">学习中心</h1>
+          <p class="text-sm">课表、计划，和学习数据一站式管理</p>
+        </div>
+        <nav class="study-tabs">
+          <button
+            v-for="t in TABS"
+            :key="t.key"
+            class="study-tab"
+            :class="{ active: tab === t.key }"
+            type="button"
+            @click="tab = t.key"
+          >
+            <AppIcon :name="t.icon" :size="15" />
+            {{ t.label }}
+          </button>
+        </nav>
       </div>
     </header>
-
-    <!-- 顶部板块导航 -->
-    <nav class="study-tabs">
-      <button
-        v-for="t in TABS"
-        :key="t.key"
-        class="study-tab"
-        :class="{ active: tab === t.key }"
-        type="button"
-        @click="tab = t.key"
-      >
-        <AppIcon :name="t.icon" :size="15" />
-        {{ t.label }}
-      </button>
-    </nav>
 
     <Transition name="tab-fade" mode="out-in">
       <!-- ======== 课程表：自由大表格 ======== -->
@@ -288,10 +363,15 @@ onMounted(async () => {
           </div>
           <div class="panel-actions">
             <el-upload :show-file-list="false" accept=".xlsx,.xlsm" :auto-upload="false" :on-change="(f: any) => f.raw && onImportExcel(f.raw)">
-              <el-button type="info" plain size="small">导入 Excel</el-button>
+              <el-button size="small" class="import-btn">
+                <AppIcon name="download" :size="13" style="margin-right: 5px" />
+                导入 Excel
+              </el-button>
             </el-upload>
             <button class="btn btn-secondary btn-sm" type="button" @click="addGridColumn">＋ 添加列</button>
             <button class="btn btn-secondary btn-sm" type="button" @click="addGridRow">＋ 添加行</button>
+            <button class="btn btn-secondary btn-sm" type="button" @click="createBackup">备份课表</button>
+            <button class="btn btn-secondary btn-sm" type="button" @click="openBackups">查看备份</button>
             <button class="btn btn-primary btn-sm" type="button" :disabled="gridSaving" @click="saveGrid">
               {{ gridSaving ? '保存中…' : '保存课表' }}
             </button>
@@ -419,60 +499,44 @@ onMounted(async () => {
         </section>
       </section>
 
-      <!-- ======== AI 生成（独立工作台） ======== -->
-      <section v-else key="ai" class="card tab-panel">
-        <div class="h4 mb-sm">AI 生成</div>
-        <p class="text-caption mb-sm">像 AI 文档助手一样：说清你要什么，选一份纪要当素材（也可以不选，纯靠需求描述），生成后自动下载。</p>
-
-        <div class="kind-grid">
-          <button
-            v-for="k in KINDS"
-            :key="k.kind"
-            class="kind-card"
-            :class="{ active: exportKind === k.kind }"
-            type="button"
-            @click="exportKind = k.kind"
-          >
-            <AppIcon :name="k.icon" :size="18" />
-            <span class="kind-label">{{ k.label }}</span>
-            <span class="kind-desc">{{ k.desc }}</span>
-          </button>
-        </div>
-
-        <div v-if="needsSource" class="ai-form">
-          <div class="field-label">素材纪要（可选，选了内容更贴合课堂）</div>
-          <el-select v-model="exportNoteId" clearable filterable placeholder="选择纪要" style="width: 100%">
-            <el-option v-for="n in myNotes" :key="n.id" :value="n.id" :label="`${n.course} · ${n.title}`" />
-          </el-select>
-          <div class="field-label mt-sm">需求描述</div>
-          <el-input
-            v-model="exportTopic"
-            type="textarea"
-            :rows="4"
-            maxlength="1500"
-            show-word-limit
-            placeholder="例如：帮我做一份《数据库系统》第 5 讲 B+ 树的课堂汇报，10 页左右，面向同学讲解，最后加一页总结与提问。"
-          />
-          <p class="field-tip">纪要和需求描述可以只用一个，也可以组合：AI 会把两者结合着生成。</p>
-        </div>
-        <div v-else class="ai-form">
-          <p class="field-tip">错题统计直接从你的学习数据聚合生成，无需描述。</p>
-        </div>
-
-        <button class="btn btn-primary gen-btn" type="button" :disabled="exporting" @click="doExport">
-          <AppIcon name="spark" :size="15" />
-          {{ exporting ? 'AI 生成中…（约 1~2 分钟）' : '生成并下载' }}
-        </button>
-      </section>
     </Transition>
+
+    <!-- 课表备份弹窗：查看 / 使用 / 重命名 / 删除 -->
+    <el-dialog v-model="backupsDialog" title="课表备份" width="560px">
+      <div v-if="backupsLoading" class="text-caption">加载中…</div>
+      <div v-else-if="!backups.length" class="text-caption">还没有备份。点「备份课表」把当前课表存一份。</div>
+      <div v-else class="backup-list">
+        <div v-for="b in backups" :key="b.id" class="backup-row">
+          <div class="backup-info">
+            <div class="backup-name">{{ b.name }}</div>
+            <div class="text-caption">{{ fmtTime(b.created_at) }} · {{ b.row_count }} 行 × {{ b.headers.length }} 列</div>
+          </div>
+          <div class="backup-actions">
+            <el-button type="primary" size="small" plain @click="useBackup(b.id)">使用</el-button>
+            <el-button size="small" plain @click="renameBackup(b.id, b.name)">重命名</el-button>
+            <el-button type="danger" size="small" plain @click="deleteBackup(b.id)">删除</el-button>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <el-button @click="backupsDialog = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
-.study-tabs { display: flex; gap: 8px; margin-bottom: 16px; background: var(--bg-soft, #f7f7f5); padding: 6px; border-radius: 14px; width: fit-content; }
-.study-tab { display: flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 9px 18px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--ink-2, #4b5563); cursor: pointer; transition: all 0.18s ease; }
+.study-head { margin-bottom: 22px; }
+.study-head-row { display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; }
+.study-tabs { display: flex; gap: 6px; background: var(--bg-soft, #f7f7f5); padding: 5px; border-radius: 14px; }
+.study-tab { display: flex; align-items: center; gap: 6px; border: none; background: transparent; padding: 9px 20px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--ink-2, #4b5563); cursor: pointer; transition: all 0.18s ease; }
 .study-tab:hover { color: var(--brand, #5645d4); }
 .study-tab.active { background: #fff; color: var(--brand, #5645d4); box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08); }
+.import-btn { --el-button-border-color: var(--brand, #5645d4); --el-button-text-color: var(--brand, #5645d4); --el-button-hover-bg-color: var(--brand-soft, #f2f0ff); font-weight: 600; }
+.backup-list { display: flex; flex-direction: column; gap: 10px; }
+.backup-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 10px 14px; }
+.backup-name { font-size: 14px; font-weight: 600; }
+.backup-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .tab-panel { margin: 0; }
 .tab-fade-enter-active, .tab-fade-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
 .tab-fade-enter-from, .tab-fade-leave-to { opacity: 0; transform: translateY(10px); }
@@ -524,14 +588,7 @@ onMounted(async () => {
 .plan-task-text { font-size: 13px; line-height: 1.5; }
 .plan-task.done .plan-task-text { text-decoration: line-through; opacity: 0.55; }
 .plan-task-min, .plan-task-ref { font-style: normal; font-size: 11px; color: var(--ink-2, #6b7280); margin-left: 6px; }
-.kind-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.kind-card { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; border: 1.5px solid var(--line, #e5e7eb); background: #fff; border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: all 0.15s ease; color: var(--ink, #1f2937); }
-.kind-card:hover { border-color: var(--brand, #5645d4); transform: translateY(-1px); }
-.kind-card.active { border-color: var(--brand, #5645d4); background: var(--brand-soft, #f2f0ff); }
 .kind-label { font-size: 14px; font-weight: 700; }
 .kind-desc { font-size: 12px; color: var(--ink-2, #6b7280); }
-.ai-form { margin-bottom: 14px; }
 .field-label { font-size: 13px; font-weight: 600; color: var(--ink-2, #374151); margin-bottom: 6px; }
-.field-tip { font-size: 12px; color: var(--ink-2, #9ca3af); margin-top: 6px; }
-.gen-btn { width: 100%; padding: 12px; font-size: 15px; }
 </style>

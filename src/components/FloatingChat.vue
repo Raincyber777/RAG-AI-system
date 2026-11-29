@@ -26,6 +26,7 @@ const ballRef = ref<HTMLElement | null>(null)
 // 位置与收纳状态：snap = '' | 'left' | 'right' | 'top' | 'bottom'
 const pos = reactive({ x: -1, y: -1 })   // -1 = 未初始化（用默认右下角）
 const snap = ref('')
+const snapping = ref(false)
 let dragging = false
 let moved = false
 let offset = { x: 0, y: 0 }
@@ -71,6 +72,7 @@ function onResize() {
 
 // 拖拽（Pointer Events，兼容触屏）
 function onPointerDown(e: PointerEvent) {
+  snapping.value = false
   dragging = true
   moved = false
   e.preventDefault() // 阻止原生文字选择/拖拽接管指针
@@ -112,7 +114,11 @@ function onPointerUp(e: PointerEvent) {
   else if (cy < SNAP_ZONE) snap.value = 'top'
   else if (cy > vh - SNAP_ZONE) snap.value = 'bottom'
   else snap.value = ''
-  if (snap.value) open.value = false // 收纳时收起面板
+  if (snap.value) {
+    open.value = false
+    snapping.value = true
+    window.setTimeout(() => { snapping.value = false }, 550)
+  }
   persist()
 }
 
@@ -147,6 +153,10 @@ const panelStyle = computed(() => {
 })
 
 function toggle() {
+  if (snap.value && !open.value) {
+    snapping.value = true
+    window.setTimeout(() => { snapping.value = false }, 550)
+  }
   open.value = !open.value
   if (open.value) void nextTick(() => listRef.value?.scrollTo(0, listRef.value.scrollHeight))
 }
@@ -280,7 +290,7 @@ let abort: AbortController | null = null
     <button
       ref="ballRef"
       class="fc-ball"
-      :class="{ snapped: snap && !open }"
+      :class="{ snapped: snap && !open, animating: snapping }"
       :style="ballStyle"
       type="button"
       :aria-label="open ? '收起快问' : '打开快问'"
@@ -299,6 +309,7 @@ let abort: AbortController | null = null
 .fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: linear-gradient(135deg, #5645d4, #7b3ff2); box-shadow: 0 8px 24px rgba(86, 69, 212, 0.4); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
 .fc-ball:active { cursor: grabbing; }
 .fc-ball.snapped { opacity: 0.92; }
+.fc-ball.animating { transition: left 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), top 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), opacity 0.3s ease; }
 .fc-ball:hover { box-shadow: 0 12px 28px rgba(86, 69, 212, 0.5); }
 .fc-panel { position: fixed; width: 380px; height: 540px; background: #fff; border-radius: 18px; box-shadow: 0 18px 48px rgba(17, 24, 39, 0.18); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
 .fc-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; }

@@ -130,6 +130,8 @@ export interface ApiQaRecord {
   moderation?: 'political' | 'health_block' | ''
   /** 本次提问更新了健康档案（前端 toast「已记录你的健康禁忌」） */
   profile_updated?: boolean
+  /** 问答内 AI 生成的文件（千问/豆包式：回答气泡附下载卡片） */
+  file?: { id: number; name: string; kind?: string }
 }
 
 /** 按消息的反馈埋点动作（点赞 / 点踩 / 复制 / 重新提问 / 停留时长） */
@@ -512,6 +514,42 @@ export const studyApi = {
 export interface StudyGrid {
   headers: string[]
   rows: string[][]
+}
+
+export interface ApiGridBackup {
+  id: number
+  name: string
+  headers: string[]
+  row_count: number
+  created_at: string
+}
+
+/** 课表备份：命名备份 / 使用（覆盖当前）/ 重命名 / 删除 */
+export const gridBackupApi = {
+  list: () => request<ApiGridBackup[]>('/study/timetable/backups/'),
+  create: (name: string, overwriteId?: number) =>
+    request<{ id: number; name: string; existing_id?: number; existing_name?: string; overwritten?: boolean }>(
+      '/study/timetable/backups/', { method: 'POST', data: { name, ...(overwriteId ? { overwrite_id: overwriteId } : {}) } }),
+  rename: (id: number, name: string) =>
+    request<{ id: number; name: string }>(`/study/timetable/backups/${id}/`, { method: 'PUT', data: { name } }),
+  remove: (id: number) => request<void>(`/study/timetable/backups/${id}/`, { method: 'DELETE' }),
+  use: (id: number) =>
+    request<{ grid: StudyGrid; updated_at: string }>(`/study/timetable/backups/${id}/use/`, { method: 'POST' }),
+}
+
+/** 下载问答内 AI 生成的文件（鉴权 blob 下载） */
+export async function downloadGeneratedFile(id: number, name: string): Promise<void> {
+  const res = await fetch(`${BASE}/study/export/${id}/download/`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  })
+  if (!res.ok) throw new Error(`下载失败（${res.status}）`)
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 /** AI 导出类型：Word 复习提纲 / PPT 汇报 / Word 学习分析报告 / Excel 错题统计 */

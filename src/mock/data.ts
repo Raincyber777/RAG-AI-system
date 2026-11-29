@@ -172,6 +172,8 @@ export interface ChatMessage {
   qaId?: number
   /** AI 思考轨迹（status 帧转可读文本；仅本次会话内的实时回答携带，历史恢复无轨迹） */
   trace?: string[]
+  /** 问答内 AI 生成的文件（千问/豆包式：回答附下载卡片，点击下载） */
+  file?: { id: number; name: string; kind?: string }
   time: string
 }
 

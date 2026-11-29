@@ -8,6 +8,7 @@
  * 流式任务按会话登记（askTasks）：切换对话不打断后台回答，答完落在原会话
  */
 import { ref, reactive, nextTick, computed, watch, onMounted, onBeforeUnmount, onDeactivated, onActivated } from 'vue'
+import { ElMessage } from 'element-plus'
 
 // 组件名固定：AppLayout 的 keep-alive include 依赖它，路由切走再回来保持对话现场
 defineOptions({ name: 'QAPage' })
@@ -16,7 +17,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import SparkMark from '@/components/SparkMark.vue'
 import { classNotes, ensureNotesLoaded } from '@/store/study'
 import { currentUser, isGuest } from '@/store/auth'
-import { qaApi, streamAsk, type ApiQaRecord } from '@/api'
+import { downloadGeneratedFile, qaApi, streamAsk, type ApiQaRecord } from '@/api'
 import { BASE, getToken } from '@/api/http'
 import SafetyModal, { type SafetyNotice } from '@/components/SafetyModal.vue'
 import { demoReply, type ChatMessage, type ChatAttachment, type Citation } from '@/mock/data'
@@ -281,7 +282,7 @@ function recordToMessages(r: ApiQaRecord): ChatMessage[] {
     { id: 'q' + r.id, role: 'user', content: r.question, time },
     {
       id: 'a' + r.id, role: 'assistant', content: r.answer,
-      citations, followups: r.followups, qaId: r.id, time,
+      citations, followups: r.followups, qaId: r.id, file: r.file, time,
     },
   ]
 }
@@ -430,6 +431,7 @@ function traceLine(data: Record<string, unknown>): string | null {
     case 'searching': return '课堂资料不足，联网补充检索'
     case 'reviewing': return `证据审阅：保留 ${data.kept ?? 0} 条可引用来源`
     case 'validating': return '引用与来源强制校验'
+    case 'generating': return '正在生成文件…'
     case 'analyzing': return '读取错题本与画像数据'
     case 'planning': return `编排 ${data.days ?? ''} 天学习计划`
     default: return null
@@ -889,6 +891,8 @@ function startStream(t: AskTask) {
         if (r) {
           msg.citations = toCitations(r.references, r.note_title)
           msg.qaId = r.id
+          // 问答内 AI 生成的文件：回答附下载卡片（千问/豆包式）
+          if (r.file) msg.file = r.file
           // 后端校验后的权威全文：覆盖流式期间可能叠重的中间文本（agent 多轮修正等）
           if (r.answer) msg.content = r.answer
           if (r.followups?.length) msg.followups = r.followups
@@ -1066,6 +1070,21 @@ function toggleCitation(id: string) {
 const openTraces = reactive<Record<string, boolean | undefined>>({})
 function toggleTrace(id: string) {
   openTraces[id] = openTraces[id] === false ? undefined : false
+}
+
+// 问答内 AI 生成文件下载（千问/豆包式下载卡片）
+const fileDownloading = reactive<Record<string, boolean>>({})
+async function downloadMsgFile(msg: ChatMessage) {
+  if (!msg.file || fileDownloading[msg.id]) return
+  fileDownloading[msg.id] = true
+  try {
+    await downloadGeneratedFile(msg.file.id, msg.file.name)
+    ElMessage.success('已开始下载')
+  } catch (err) {
+    ElMessage.error((err as Error).message || '下载失败，请稍后再试')
+  } finally {
+    fileDownloading[msg.id] = false
+  }
 }
 
 function segLevel(score: number) {
@@ -1369,6 +1388,16 @@ onDeactivated(() => {
                       <span class="trace-no">{{ i + 1 }}</span>{{ line }}
                     </div>
                   </div>
+                </div>
+
+                <!-- 问答内 AI 生成文件：千问/豆包式下载卡片 -->
+                <div v-if="msg.file" class="file-card">
+                  <AppIcon name="file" :size="16" />
+                  <span class="file-name ellipsis">{{ msg.file.name }}</span>
+                  <button class="file-dl" type="button" :disabled="fileDownloading[msg.id]" @click="downloadMsgFile(msg)">
+                    <AppIcon name="download" :size="13" />
+                    {{ fileDownloading[msg.id] ? '下载中…' : '下载' }}
+                  </button>
                 </div>
 
                 <!-- 引用溯源：录音时间戳 / 图片来源 -->
@@ -2064,4 +2093,11 @@ onDeactivated(() => {
   .msg-nav { display: none; }
   .head-title { max-width: 60%; }
 }
+</style>
+
+<style scoped>
+.file-card { margin-top: 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line, #e5e7eb); background: var(--brand-soft, #f2f0ff); border-radius: 12px; padding: 10px 14px; max-width: 520px; color: var(--brand, #5645d4); }
+.file-name { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); min-width: 0; }
+.file-dl { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: none; background: var(--brand, #5645d4); color: #fff; border-radius: 9px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.file-dl:disabled { opacity: 0.6; cursor: wait; }
 </style>
