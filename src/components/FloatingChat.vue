@@ -1,13 +1,19 @@
 <script setup lang="ts">
 /**
- * 悬浮球快问：任意页面（除问答页本身）唤起轻量对话面板，不必切换页面。
- * - 走自由对话链路（note=null，服务端跨纪要 user_kb 召回照常生效），流式输出
- * - 独立消息列表与会话内记忆；trace 复用问答页的思考轨迹渲染
+ * 悬浮球快问：任意页面（除问答页本身）唤起轻量对话面板。
+ * - 球体可自由拖拽；松手时贴近边缘自动收纳——只露出 1/4 球身，点击仍可展开
+ * - 位置持久化（localStorage）；区分「点击」与「拖拽」（位移 > 6px 算拖拽）
+ * - 走自由对话链路（note=null，服务端跨纪要 user_kb 召回照常生效），流式输出 + 思考轨迹
  */
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import { streamAsk, type ApiQaRecord } from '@/api'
+
+const BALL = 52          // 球径
+const EDGE_GAP = 8       // 拖拽时离视口边缘的最小间距
+const SNAP_HIDE = BALL * 0.75   // 收纳时藏进边缘的部分（露出 1/4）
+const SNAP_ZONE = 64     // 距边缘多近算「贴近边缘」
 
 const route = useRoute()
 const open = ref(false)
@@ -15,19 +21,127 @@ const input = ref('')
 const streaming = ref(false)
 const trace = ref<string[]>([])
 const listRef = ref<HTMLElement | null>(null)
+const ballRef = ref<HTMLElement | null>(null)
 
-// 问答页本身已提供完整对话界面，悬浮球只服务其他页面
-const hidden = computed(() => route.path === '/qa')
+// 位置与收纳状态：snap = '' | 'left' | 'right' | 'top' | 'bottom'
+const pos = reactive({ x: -1, y: -1 })   // -1 = 未初始化（用默认右下角）
+const snap = ref('')
+let dragging = false
+let moved = false
+let offset = { x: 0, y: 0 }
 
-interface FloatMsg {
-  role: 'user' | 'assistant'
-  content: string
-  trace?: string[]
+const restored = (() => {
+  try {
+    return JSON.parse(localStorage.getItem('fc-pos') || 'null') as { x: number; y: number; snap: string } | null
+  } catch {
+    return null
+  }
+})()
+
+function ensurePos() {
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  if (pos.x < 0 || pos.y < 0) {
+    pos.x = restored ? restored.x : vw - BALL - 22
+    pos.y = restored ? restored.y : vh - BALL - 22
+    snap.value = restored?.snap || ''
+  }
+  pos.x = Math.min(Math.max(pos.x, -SNAP_HIDE), vw - BALL + SNAP_HIDE)
+  pos.y = Math.min(Math.max(pos.y, -SNAP_HIDE), vh - BALL + SNAP_HIDE)
 }
 
-const messages = reactive<FloatMsg[]>([])
-const buf = reactive({ text: '', error: null as string | null })
-let abort: AbortController | null = null
+onMounted(() => {
+  ensurePos()
+  window.addEventListener('resize', onResize)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onResize)
+  abort?.abort()
+})
+
+function persist() {
+  localStorage.setItem('fc-pos', JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y), snap: snap.value }))
+}
+
+function onResize() {
+  snap.value = '' // 视口变化后取消收纳，位置由 clamp 校正
+  ensurePos()
+}
+
+// 拖拽（Pointer Events，兼容触屏）
+function onPointerDown(e: PointerEvent) {
+  dragging = true
+  moved = false
+  ensurePos()
+  offset = { x: e.clientX - pos.x, y: e.clientY - pos.y }
+  ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!dragging) return
+  const nx = e.clientX - offset.x
+  const ny = e.clientY - offset.y
+  if (Math.abs(nx - pos.x) + Math.abs(ny - pos.y) > 6) moved = true
+  if (!moved) return
+  snap.value = ''
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  pos.x = Math.min(Math.max(nx, EDGE_GAP - BALL), vw - EDGE_GAP)
+  pos.y = Math.min(Math.max(ny, EDGE_GAP - BALL), vh - EDGE_GAP)
+}
+
+function onPointerUp(e: PointerEvent) {
+  dragging = false
+  ;(e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
+  if (!moved) {
+    toggle() // 没怎么动 → 当作点击
+    return
+  }
+  ensurePos()
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const cx = pos.x + BALL / 2
+  const cy = pos.y + BALL / 2
+  // 贴边收纳：中心距边 < SNAP_ZONE 时藏起 3/4，只露 1/4
+  if (cx < SNAP_ZONE) snap.value = 'left'
+  else if (cx > vw - SNAP_ZONE) snap.value = 'right'
+  else if (cy < SNAP_ZONE) snap.value = 'top'
+  else if (cy > vh - SNAP_ZONE) snap.value = 'bottom'
+  else snap.value = ''
+  if (snap.value) open.value = false // 收纳时收起面板
+  persist()
+}
+
+// 展开时球体回到完全可见（并靠回最近边缘留出间距），面板贴着球
+const ballStyle = computed(() => {
+  ensurePos()
+  let { x, y } = pos
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  if (open.value) {
+    if (snap.value === 'left') x = EDGE_GAP
+    if (snap.value === 'right') x = vw - BALL - EDGE_GAP
+    if (snap.value === 'top') y = EDGE_GAP
+    if (snap.value === 'bottom') y = vh - BALL - EDGE_GAP
+  } else {
+    if (snap.value === 'left') x = -SNAP_HIDE
+    if (snap.value === 'right') x = vw - BALL + SNAP_HIDE
+    if (snap.value === 'top') y = -SNAP_HIDE
+    if (snap.value === 'bottom') y = vh - BALL + SNAP_HIDE
+  }
+  return { left: `${x}px`, top: `${y}px` }
+})
+
+const panelStyle = computed(() => {
+  ensurePos()
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  const onRight = pos.x + BALL / 2 > vw / 2
+  const left = onRight ? Math.max(12, pos.x - 380 - 14) : Math.min(pos.x + BALL + 14, vw - 380 - 12)
+  const bottom = Math.max(12, vh - pos.y - BALL + 6)
+  return { left: `${left}px`, bottom: `${bottom}px` }
+})
 
 function toggle() {
   open.value = !open.value
@@ -75,7 +189,7 @@ function stop() {
   abort?.abort()
 }
 
-// stage 帧转一句话轨迹（与问答页口径一致；此处轻量版不含 planning/analyzing）
+// stage 帧转一句话轨迹（与问答页口径一致）
 function traceLine(stage: string, data: Record<string, unknown>): string | null {
   const round = Number(data.round ?? 0)
   switch (stage) {
@@ -93,17 +207,28 @@ function traceLine(stage: string, data: Record<string, unknown>): string | null 
   }
 }
 
+// 问答页本身已提供完整对话界面，悬浮球只服务其他页面
+const hidden = computed(() => route.path === '/qa')
+
 watch(() => route.path, () => {
   if (hidden.value) open.value = false // 进入问答页时收起，避免双输入框
 })
 
-onBeforeUnmount(() => abort?.abort())
+interface FloatMsg {
+  role: 'user' | 'assistant'
+  content: string
+  trace?: string[]
+}
+
+const messages = reactive<FloatMsg[]>([])
+const buf = reactive({ text: '', error: null as string | null })
+let abort: AbortController | null = null
 </script>
 
 <template>
   <div v-if="!hidden" class="float-chat">
     <Transition name="fc-panel">
-      <div v-if="open" class="fc-panel">
+      <div v-if="open" class="fc-panel" :style="panelStyle">
         <div class="fc-head">
           <span class="fc-title"><AppIcon name="spark" :size="15" /> 快问 AI</span>
           <span class="fc-sub">跨纪要自由对话 · 引用校验同款链路</span>
@@ -144,17 +269,30 @@ onBeforeUnmount(() => abort?.abort())
         </div>
       </div>
     </Transition>
-    <button class="fc-ball" type="button" :aria-label="open ? '收起快问' : '打开快问'" @click="toggle">
+    <button
+      ref="ballRef"
+      class="fc-ball"
+      :class="{ snapped: snap && !open }"
+      :style="ballStyle"
+      type="button"
+      :aria-label="open ? '收起快问' : '打开快问'"
+      @pointerdown="onPointerDown"
+      @pointermove="onPointerMove"
+      @pointerup="onPointerUp"
+      @pointercancel="dragging = false"
+    >
       <AppIcon :name="open ? 'x' : 'spark'" :size="22" />
     </button>
   </div>
 </template>
 
 <style scoped>
-.float-chat { position: fixed; right: 22px; bottom: 22px; z-index: 90; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
-.fc-ball { width: 52px; height: 52px; border-radius: 50%; border: none; cursor: pointer; color: #fff; background: linear-gradient(135deg, #5645d4, #7b3ff2); box-shadow: 0 8px 24px rgba(86, 69, 212, 0.4); display: flex; align-items: center; justify-content: center; transition: transform 0.15s ease, box-shadow 0.15s ease; }
-.fc-ball:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(86, 69, 212, 0.5); }
-.fc-panel { width: 380px; height: 540px; background: #fff; border-radius: 18px; box-shadow: 0 18px 48px rgba(17, 24, 39, 0.18); display: flex; flex-direction: column; overflow: hidden; }
+.float-chat { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: linear-gradient(135deg, #5645d4, #7b3ff2); box-shadow: 0 8px 24px rgba(86, 69, 212, 0.4); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
+.fc-ball:active { cursor: grabbing; }
+.fc-ball.snapped { opacity: 0.92; }
+.fc-ball:hover { box-shadow: 0 12px 28px rgba(86, 69, 212, 0.5); }
+.fc-panel { position: fixed; width: 380px; height: 540px; background: #fff; border-radius: 18px; box-shadow: 0 18px 48px rgba(17, 24, 39, 0.18); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
 .fc-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; }
 .fc-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
 .fc-sub { flex: 1; font-size: 11px; opacity: 0.85; text-align: right; }

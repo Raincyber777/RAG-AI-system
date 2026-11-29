@@ -496,17 +496,37 @@ export const studyApi = {
   generatePlan: (days: number, minutesPerDay: number) =>
     request<ApiStudyPlan>('/study/plan/', { method: 'POST', data: { days, minutes_per_day: minutesPerDay } }),
   removePlan: (id: number) => request<void>(`/study/plan/${id}/`, { method: 'DELETE' }),
+  /** 自由表格课表：GET 取网格 / PUT 整表保存 */
+  grid: () => request<{ grid: StudyGrid; updated_at: string | null }>('/study/timetable/grid/'),
+  saveGrid: (grid: StudyGrid) =>
+    request<{ grid: StudyGrid; updated_at: string }>('/study/timetable/grid/', { method: 'PUT', data: { grid } }),
+  /** Excel 导入课表：上传 .xlsx，返回解析后的网格 */
+  importGrid: (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return request<{ grid: StudyGrid; updated_at: string }>('/study/timetable/import/', { method: 'POST', form: fd })
+  },
+}
+
+/** 自由表格课表：表头 + 行列均可增删的网格 */
+export interface StudyGrid {
+  headers: string[]
+  rows: string[][]
 }
 
 /** AI 导出类型：Word 复习提纲 / PPT 汇报 / Word 学习分析报告 / Excel 错题统计 */
 export type StudyExportKind = 'docx-outline' | 'pptx-report' | 'docx-report' | 'xlsx-wrongbook'
 
-/** AI 导出：响应为文件流，解析 Content-Disposition 里的中文文件名后触发浏览器下载 */
-export async function exportStudyFile(kind: StudyExportKind, noteId?: number): Promise<void> {
+/** AI 导出：响应为文件流，解析 Content-Disposition 里的中文文件名后触发浏览器下载。
+ *  来源可组合：noteId（纪要材料）+ topic（需求描述），均空时后端 400。 */
+export async function exportStudyFile(
+  kind: StudyExportKind,
+  opts?: { noteId?: number; topic?: string },
+): Promise<void> {
   const res = await fetch(`${BASE}/study/export/`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-    body: JSON.stringify({ kind, ...(noteId ? { note_id: noteId } : {}) }),
+    body: JSON.stringify({ kind, ...(opts?.noteId ? { note_id: opts.noteId } : {}), ...(opts?.topic ? { topic: opts.topic } : {}) }),
   })
   if (!res.ok) {
     let detail = `导出失败（${res.status}）`
