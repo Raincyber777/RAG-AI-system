@@ -800,7 +800,7 @@ onBeforeUnmount(() => {
 .plan-row-main { min-width: 0; }
 .plan-summary { font-size: 15px; font-weight: 700; }
 .plan-row-side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-.plan-del { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--danger, #dc2626); border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
+.plan-del { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--danger, #dc2626); border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 .plan-del:hover { background: var(--danger-soft, #fee2e2); border-color: var(--danger, #dc2626); }
 .plan-card { border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 16px 18px; margin-top: 12px; }
 .plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 12px; }
