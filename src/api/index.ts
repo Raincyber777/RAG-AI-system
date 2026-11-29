@@ -475,7 +475,8 @@ export interface ApiStudyProfile {
 }
 
 export interface ApiStudyPlanDay {
-  day: number
+  /** 阶段标签：≤14 天为「第N天（MM.DD）」，长跨度为「第N阶段（MM.DD~MM.DD）」 */
+  label: string
   theme: string
   tasks: { text: string; minutes: number; ref: string }[]
 }
@@ -495,8 +496,16 @@ export const studyApi = {
   removeSlot: (id: number) => request<void>(`/study/timetable/${id}/`, { method: 'DELETE' }),
   profile: () => request<ApiStudyProfile>('/study/profile/'),
   plans: () => request<ApiStudyPlan[]>('/study/plan/'),
-  generatePlan: (days: number, minutesPerDay: number) =>
-    request<ApiStudyPlan>('/study/plan/', { method: 'POST', data: { days, minutes_per_day: minutesPerDay } }),
+  /** 生成学习计划（可中断）：素材纪要 + 起止日期 + 每天时长 */
+  generatePlan: (
+    params: { noteId: number; startDate: string; endDate: string; minutesPerDay: number },
+    signal?: AbortSignal,
+  ) =>
+    request<ApiStudyPlan>('/study/plan/', {
+      method: 'POST',
+      data: { note_id: params.noteId, start_date: params.startDate, end_date: params.endDate, minutes_per_day: params.minutesPerDay },
+      signal,
+    }),
   removePlan: (id: number) => request<void>(`/study/plan/${id}/`, { method: 'DELETE' }),
   /** 自由表格课表：GET 取网格 / PUT 整表保存 */
   grid: () => request<{ grid: StudyGrid; updated_at: string | null }>('/study/timetable/grid/'),

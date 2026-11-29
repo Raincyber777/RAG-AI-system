@@ -7,6 +7,7 @@
  */
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, onActivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 
 // 组件名固定：AppLayout 的 keep-alive include 依赖它，路由切走再回来保持生成现场
 defineOptions({ name: 'StudioPage' })
@@ -856,6 +857,10 @@ async function startGenerate() {
     clearAllTimers()
     genState.value = 'stopped'
     genError.value = firstError instanceof ApiError ? firstError.message : '生成请求失败，请确认后端已启动'
+    // 纪要命名全局唯一：重名时弹窗明确告知（后端 400 校验文案透传）
+    if (firstError instanceof ApiError && firstError.message.includes('此纪要命名已存在')) {
+      ElMessageBox.alert('此纪要命名已存在，请换一个名字再生成。', '命名重复', { confirmButtonText: '知道了' })
+    }
     return
   }
   if (failedCount) genError.value = `${failedCount} 个材料提交失败，其余正在正常生成`

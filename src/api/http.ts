@@ -89,6 +89,8 @@ interface RequestOptions {
   data?: unknown
   /** FormData（multipart，含文件上传） */
   form?: FormData
+  /** AbortSignal（可中断请求，如学习计划生成） */
+  signal?: AbortSignal
 }
 
 async function requestOnce<T>(path: string, opts: RequestOptions, token: string): Promise<T> {
@@ -101,7 +103,7 @@ async function requestOnce<T>(path: string, opts: RequestOptions, token: string)
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(opts.data !== undefined ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: opts.form ? opts.form : opts.data !== undefined ? JSON.stringify(opts.data) : undefined,
+      body: opts.form ? opts.form : opts.data !== undefined ? JSON.stringify(opts.data) : undefined, signal: opts.signal,
     })
   } catch {
     throw new ApiError(0, '无法连接服务器，请确认后端已启动')

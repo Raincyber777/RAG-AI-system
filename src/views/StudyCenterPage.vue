@@ -1,17 +1,20 @@
 <script setup lang="ts">
 /**
- * 学习中心：顶部导航（课程表 / 学习计划），切换丝滑过渡
- * - 课程表：自由大表格（表头/行列可增删、单元格编辑、Excel 导入即覆盖、备份体系），AI 规划会读这张表
- * - 学习计划：学习画像速览 + AI 计划生成与打卡
- * - AI 文件生成在「智能问答」对话内（千问/豆包式：提出需求 → 回答气泡附下载卡片）
+ * 学习中心：顶部导航三板块（课程表 / 学习计划 / 生成计划），切换丝滑过渡
+ * - 课程表：自由大表格（行列可增删、单元格编辑、Excel 导入即覆盖、备份体系），生成计划会读这张表
+ * - 学习计划：已生成计划的库（查看详情 / 打卡 / 删除），我的纪要页面同款交互
+ * - 生成计划：素材纪要（单选必选）+ 起止日期 + 每天时长（小时/分钟，≤24h）
+ *   → 可中断（abort），刷新不打断（后台继续生成，回来轮询认领）
  */
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
 import {
   gridBackupApi,
+  notesApi,
   studyApi,
   type ApiGridBackup,
+  type ApiNote,
   type ApiStudyPlan,
   type ApiStudyProfile,
   type StudyGrid,
@@ -19,9 +22,10 @@ import {
 
 const TABS = [
   { key: 'grid', label: '课程表', icon: 'layers' },
-  { key: 'plan', label: '学习计划', icon: 'check' },
+  { key: 'library', label: '学习计划', icon: 'check' },
+  { key: 'generate', label: '生成计划', icon: 'spark' },
 ] as const
-const tab = ref<'grid' | 'plan'>('grid')
+const tab = ref<'grid' | 'library' | 'generate'>('grid')
 
 // ---------- 学习画像（学习计划板块顶部速览） ----------
 const profile = ref<ApiStudyProfile | null>(null)
@@ -35,10 +39,10 @@ const coverageByCourse = computed(() => Object.entries(profile.value?.coverage.b
 const grid = reactive<StudyGrid>({ headers: ['时间', '周一', '周二', '周三', '周四', '周五'], rows: [['第1节', '', '', '', '', '']] })
 const gridLoading = ref(true)
 const gridSaving = ref(false)
+const gridDirty = ref(false)
 
 function addGridColumn() {
-  const name = `列${grid.headers.length + 1}`
-  grid.headers.push(name)
+  grid.headers.push(`列${grid.headers.length + 1}`)
   for (const row of grid.rows) row.push('')
 }
 
@@ -62,11 +66,15 @@ function onGridCell(r: number, c: number, value: string) {
 }
 
 function normalizeGrid() {
-  // 行长度与表头对齐，避免历史数据错位
   for (const row of grid.rows) {
     while (row.length < grid.headers.length) row.push('')
     if (row.length > grid.headers.length) row.length = grid.headers.length
   }
+}
+
+// 刷新保现场：编辑即存草稿，加载时草稿优先于服务端（保存成功后清草稿）
+function saveGridDraft() {
+  localStorage.setItem('grid-draft', JSON.stringify({ headers: grid.headers, rows: grid.rows }))
 }
 
 async function saveGrid() {
@@ -76,6 +84,8 @@ async function saveGrid() {
     const res = await studyApi.saveGrid({ headers: grid.headers, rows: grid.rows })
     grid.headers = res.grid.headers
     grid.rows = res.grid.rows
+    localStorage.removeItem('grid-draft')
+    gridDirty.value = false
     ElMessage.success('课表已保存')
   } catch {
     ElMessage.error('保存失败，请稍后再试')
@@ -90,118 +100,42 @@ async function loadGrid() {
     const res = await studyApi.grid()
     grid.headers = res.grid.headers ?? grid.headers
     grid.rows = res.grid.rows ?? grid.rows
-    if (!grid.rows.length) addGridRow()
   } catch {
     /* 网络失败保留默认空表 */
   } finally {
+    try {
+      const draft = JSON.parse(localStorage.getItem('grid-draft') || 'null') as StudyGrid | null
+      if (draft?.headers?.length) {
+        grid.headers = draft.headers
+        grid.rows = draft.rows
+        gridDirty.value = true // 有未保存的本地修改
+      }
+    } catch {
+      /* 草稿损坏忽略 */
+    }
+    if (!grid.rows.length) addGridRow()
     gridLoading.value = false
   }
 }
+
+watch(grid, () => {
+  if (!gridLoading.value) {
+    gridDirty.value = true
+    saveGridDraft()
+  }
+}, { deep: true })
 
 function onImportExcel(file: File) {
   studyApi.importGrid(file)
     .then((res) => {
       grid.headers = res.grid.headers
       grid.rows = res.grid.rows
+      localStorage.removeItem('grid-draft')
+      gridDirty.value = false
       ElMessage.success('已导入并覆盖当前课表（想留存当前版本可先「备份课表」）')
     })
     .catch(() => ElMessage.error('导入失败：请上传 .xlsx 文件'))
   return false // 阻止 el-upload 自动上传的默认行为由 http-request 接管
-}
-
-// ---------- 学习计划 ----------
-const plans = ref<ApiStudyPlan[]>([])
-const planDays = ref(5)
-const planMinutes = ref(90)
-const generating = ref(false)
-const PLAN_STEPS = ['正在读取课表与错题本…', '正在盘点已有纪要覆盖范围…', '正在核对每周安排…', 'AI 正在综合数据编排计划…']
-const planStep = ref(0)
-let planTimer: number | null = null
-
-function startPlanSpin() {
-  planStep.value = 0
-  planTimer = window.setInterval(() => {
-    planStep.value = Math.min(planStep.value + 1, PLAN_STEPS.length - 1)
-  }, 4000)
-}
-
-function stopPlanSpin() {
-  if (planTimer !== null) {
-    window.clearInterval(planTimer)
-    planTimer = null
-  }
-}
-
-async function generatePlan() {
-  if (generating.value) return
-  generating.value = true
-  startPlanSpin()
-  try {
-    const plan = await studyApi.generatePlan(planDays.value, planMinutes.value)
-    plans.value = [plan, ...plans.value]
-    ElMessage.success('计划已生成')
-  } catch {
-    ElMessage.error('生成失败：模型或服务暂不可用，请稍后再试')
-  } finally {
-    stopPlanSpin()
-    generating.value = false
-  }
-}
-
-async function removePlan(id: number) {
-  await studyApi.removePlan(id)
-  plans.value = plans.value.filter((p) => p.id !== id)
-  doneMap.delete(String(id))
-  persistDone()
-}
-
-// 打卡：按 planId 记「天-任务序号」集合，localStorage 持久化
-const doneMap = reactive(new Map<string, Set<string>>())
-const doneKey = (planId: number) => `study-done-${planId}`
-
-function loadDone(planId: number): Set<string> {
-  const key = doneKey(planId)
-  if (!doneMap.has(key)) {
-    try {
-      doneMap.set(key, new Set(JSON.parse(localStorage.getItem(key) || '[]') as string[]))
-    } catch {
-      doneMap.set(key, new Set())
-    }
-  }
-  return doneMap.get(key)!
-}
-
-function isDone(planId: number, day: number, index: number): boolean {
-  return loadDone(planId).has(`${day}-${index}`)
-}
-
-function toggleDone(planId: number, day: number, index: number) {
-  const set = loadDone(planId)
-  const key = `${day}-${index}`
-  if (set.has(key)) set.delete(key)
-  else set.add(key)
-  persistDone()
-}
-
-function persistDone() {
-  for (const plan of plans.value) {
-    const set = doneMap.get(doneKey(plan.id))
-    if (set) localStorage.setItem(doneKey(plan.id), JSON.stringify([...set]))
-  }
-}
-
-function planProgress(plan: ApiStudyPlan): number {
-  const total = plan.days.reduce((sum, d) => sum + d.tasks.length, 0)
-  if (!total) return 0
-  const done = plan.days.reduce(
-    (sum, d) => sum + d.tasks.filter((_, i) => isDone(plan.id, d.day, i)).length,
-    0,
-  )
-  return Math.round((done / total) * 100)
-}
-
-function fmtTime(value: string): string {
-  return new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 }
 
 // ---------- 课表备份 ----------
@@ -248,7 +182,7 @@ async function createBackup() {
     ElMessage.success(res.overwritten ? `已覆盖旧命名备份「${name}」` : '备份成功')
     await refreshBackups()
   } catch (err) {
-    const apiErr = err as { status?: number; data?: { code?: string; existing_id?: number; existing_name?: string }; message?: string }
+    const apiErr = err as { status?: number; data?: { code?: string; existing_id?: number }; message?: string }
     if (apiErr?.status === 409 && apiErr.data?.code === 'duplicate') {
       ElMessage.info(apiErr.message || '该表格已经备份过了')
       return
@@ -260,13 +194,11 @@ async function createBackup() {
           '表格此前已备份',
           { confirmButtonText: '覆盖旧命名', cancelButtonText: '不备份了', type: 'warning' },
         )
-        const res = await gridBackupApi.create(name, apiErr.data?.existing_id)
+        await gridBackupApi.create(name, apiErr.data?.existing_id)
         ElMessage.success(`已用「${name}」覆盖旧备份`)
         await refreshBackups()
       } catch (confirmErr) {
-        if (confirmErr !== 'cancel' && (confirmErr as Error)?.message) {
-          ElMessage.error((confirmErr as Error).message)
-        }
+        if (confirmErr !== 'cancel' && (confirmErr as Error)?.message) ElMessage.error((confirmErr as Error).message)
       }
       return
     }
@@ -279,6 +211,8 @@ async function useBackup(id: number) {
     const res = await gridBackupApi.use(id)
     grid.headers = res.grid.headers
     grid.rows = res.grid.rows
+    localStorage.removeItem('grid-draft')
+    gridDirty.value = false
     backupsDialog.value = false
     ElMessage.success('已用备份覆盖当前课表')
   } catch {
@@ -318,14 +252,266 @@ async function deleteBackup(id: number) {
   }
 }
 
+// ---------- 素材纪要（仅已成功生成的纪要，单选必选） ----------
+const myNotes = ref<ApiNote[]>([])
+const planNoteId = ref<number | null>(null)
+
+// ---------- 生成计划（起止日期 + 时长 + 可中断 + 刷新保现场） ----------
+const planRange = ref<[string, string] | null>(null)
+const planHours = ref(1)
+const planMinutes = ref(30)
+const plans = ref<ApiStudyPlan[]>([])
+const generating = ref(false)
+const planError = ref('')
+const PLAN_STEPS = ['正在读取课表与错题本…', '正在分析素材纪要内容…', '正在按时间范围均匀编排阶段…', 'AI 正在综合数据撰写计划…']
+const planStep = ref(0)
+let planTimer: number | null = null
+
+const planMinutesPerDay = computed(() => planHours.value * 60 + planMinutes.value)
+const planSpanDays = computed(() => {
+  if (!planRange.value?.[0] || !planRange.value?.[1]) return 0
+  const s = new Date(planRange.value[0]).getTime()
+  const e = new Date(planRange.value[1]).getTime()
+  return Number.isNaN(s) || Number.isNaN(e) ? 0 : Math.floor((e - s) / 86400000) + 1
+})
+
+// 刷新保现场：表单与生成态持久化
+function persistPlanForm() {
+  localStorage.setItem('plan-form', JSON.stringify({
+    noteId: planNoteId.value, range: planRange.value,
+    hours: planHours.value, minutes: planMinutes.value,
+  }))
+}
+
+function restorePlanForm() {
+  try {
+    const form = JSON.parse(localStorage.getItem('plan-form') || 'null') as
+      { noteId?: number; range?: [string, string]; hours?: number; minutes?: number } | null
+    if (!form) return
+    if (form.noteId) planNoteId.value = form.noteId
+    if (form.range?.[0] && form.range?.[1]) planRange.value = [form.range[0], form.range[1]]
+    if (typeof form.hours === 'number') planHours.value = form.hours
+    if (typeof form.minutes === 'number') planMinutes.value = form.minutes
+  } catch {
+    /* 损坏忽略 */
+  }
+}
+
+let abort: AbortController | null = null
+
+function startPlanSpin() {
+  planStep.value = 0
+  planTimer = window.setInterval(() => {
+    planStep.value = Math.min(planStep.value + 1, PLAN_STEPS.length - 1)
+  }, 4000)
+}
+
+function stopPlanSpin() {
+  if (planTimer !== null) {
+    window.clearInterval(planTimer)
+    planTimer = null
+  }
+}
+
+function validatePlanForm(): string {
+  if (!planNoteId.value) return '请先选择素材纪要（只能选择已成功生成的纪要）'
+  if (!planRange.value?.[0] || !planRange.value?.[1]) return '请选择计划的开始与结束日期'
+  if (planSpanDays.value < 1) return '结束日期不能早于开始日期'
+  if (planSpanDays.value > 366) return '计划时间范围最长 366 天'
+  if (planMinutesPerDay.value <= 0) return '每天时长不能为 0'
+  if (planMinutesPerDay.value > 1440) return '每天时长最多 24 小时'
+  return ''
+}
+
+async function generatePlan() {
+  const problem = validatePlanForm()
+  if (problem) {
+    ElMessageBox.alert(problem, '无法开始生成', { confirmButtonText: '知道了', type: 'warning' })
+    return
+  }
+  generating.value = true
+  planError.value = ''
+  persistPlanForm()
+  localStorage.setItem('plan-gen', JSON.stringify({ ts: Date.now() }))
+  startPlanSpin()
+  abort = new AbortController()
+  try {
+    const plan = await studyApi.generatePlan({
+      noteId: planNoteId.value!,
+      startDate: planRange.value![0],
+      endDate: planRange.value![1],
+      minutesPerDay: planMinutesPerDay.value,
+    }, abort.signal)
+    plans.value = [plan, ...plans.value]
+    localStorage.removeItem('plan-gen')
+    ElMessage.success('计划已生成，可在「学习计划」中查看')
+    tab.value = 'library'
+  } catch (err) {
+    localStorage.removeItem('plan-gen')
+    const apiErr = err as { name?: string; message?: string }
+    if (apiErr?.name === 'AbortError') {
+      ElMessageBox.alert('生成已被中断。', '已中断', { confirmButtonText: '知道了' })
+    } else {
+      ElMessage.error(apiErr?.message || '生成失败：模型或服务暂不可用，请稍后再试')
+    }
+  } finally {
+    stopPlanSpin()
+    generating.value = false
+    abort = null
+  }
+}
+
+function interruptPlan() {
+  abort?.abort() // 触发 generatePlan 的 catch：恢复原样 + 「生成已被中断」弹窗
+}
+
+// 刷新保现场：页面刷新后若此前正在生成（后台仍会完成），恢复转圈并轮询认领新计划
+let pollTimer: number | null = null
+
+function resumeGenerating() {
+  try {
+    const state = JSON.parse(localStorage.getItem('plan-gen') || 'null') as { ts: number } | null
+    if (!state || Date.now() - state.ts > 5 * 60 * 1000) {
+      localStorage.removeItem('plan-gen')
+      return
+    }
+    generating.value = true
+    startPlanSpin()
+    const knownIds = new Set(plans.value.map((p) => p.id))
+    pollTimer = window.setInterval(async () => {
+      if (Date.now() - state.ts > 6 * 60 * 1000) {
+        stopResume()
+        return
+      }
+      try {
+        const list = await studyApi.plans()
+        const fresh = list.find((p) => !knownIds.has(p.id))
+        if (fresh) {
+          stopResume()
+          plans.value = [fresh, ...list.filter((p) => p.id !== fresh.id)]
+          localStorage.removeItem('plan-gen')
+          generating.value = false
+          ElMessage.success('学习计划已在后台生成完成')
+        }
+      } catch {
+        /* 轮询失败下一轮再试 */
+      }
+    }, 6000)
+  } catch {
+    localStorage.removeItem('plan-gen')
+  }
+}
+
+function stopResume() {
+  if (pollTimer !== null) {
+    window.clearInterval(pollTimer)
+    pollTimer = null
+  }
+  stopPlanSpin()
+  generating.value = false
+}
+
+watch([planNoteId, planRange, planHours, planMinutes], persistPlanForm)
+
+// ---------- 学习计划库（我的纪要页面同款交互：列表 + 详情） ----------
+const selectedPlan = ref<ApiStudyPlan | null>(null)
+
+function openPlan(plan: ApiStudyPlan) {
+  selectedPlan.value = plan
+}
+
+function backToLibrary() {
+  selectedPlan.value = null
+}
+
+const doneMap = reactive(new Map<string, Set<string>>())
+const doneKey = (planId: number) => `study-done-${planId}`
+
+function loadDone(planId: number): Set<string> {
+  const key = doneKey(planId)
+  if (!doneMap.has(key)) {
+    try {
+      doneMap.set(key, new Set(JSON.parse(localStorage.getItem(key) || '[]') as string[]))
+    } catch {
+      doneMap.set(key, new Set())
+    }
+  }
+  return doneMap.get(key)!
+}
+
+function isDone(planId: number, label: string, index: number): boolean {
+  return loadDone(planId).has(`${label}-${index}`)
+}
+
+function toggleDone(planId: number, label: string, index: number) {
+  const set = loadDone(planId)
+  const key = `${label}-${index}`
+  if (set.has(key)) set.delete(key)
+  else set.add(key)
+  persistDone()
+}
+
+function persistDone() {
+  for (const plan of plans.value) {
+    const set = doneMap.get(doneKey(plan.id))
+    if (set) localStorage.setItem(doneKey(plan.id), JSON.stringify([...set]))
+  }
+}
+
+function planProgress(plan: ApiStudyPlan): number {
+  const total = plan.days.reduce((sum, d) => sum + d.tasks.length, 0)
+  if (!total) return 0
+  const done = plan.days.reduce(
+    (sum, d) => sum + d.tasks.filter((_, i) => isDone(plan.id, d.label, i)).length,
+    0,
+  )
+  return Math.round((done / total) * 100)
+}
+
+async function removePlan(id: number) {
+  try {
+    await ElMessageBox.confirm('删除后不可恢复，确定删除这份学习计划吗？', '删除学习计划', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await studyApi.removePlan(id)
+    plans.value = plans.value.filter((p) => p.id !== id)
+    if (selectedPlan.value?.id === id) selectedPlan.value = null
+    doneMap.delete(String(id))
+    persistDone()
+    ElMessage.success('已删除')
+  } catch (err) {
+    if (err !== 'cancel' && (err as Error)?.message) ElMessage.error((err as Error).message)
+  }
+}
+
+function fmtTime(value: string): string {
+  return new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+}
+
 onMounted(async () => {
+  restorePlanForm()
   const jobs = [
     studyApi.profile().then((p) => (profile.value = p)).catch(() => {}),
-    studyApi.plans().then((p) => (plans.value = p)).catch(() => {}),
+    studyApi.plans().then((p) => {
+      plans.value = p
+      resumeGenerating()
+    }).catch(() => {}),
     loadGrid(),
+    notesApi.list().then((all) => {
+      myNotes.value = all.filter((n) => n.status === 'done')
+      if (!planNoteId.value && myNotes.value.length) planNoteId.value = myNotes.value[0]!.id
+    }).catch(() => {}),
   ]
   await Promise.allSettled(jobs)
   profileLoading.value = false
+})
+
+onBeforeUnmount(() => {
+  abort?.abort()
+  stopResume()
+  stopPlanSpin()
 })
 </script>
 
@@ -357,7 +543,7 @@ onMounted(async () => {
         <div class="panel-head">
           <div>
             <div class="h4">课程表</div>
-            <div class="text-caption">行列都能加，单元格直接点着改；Excel 排好的课表也能一键导入。</div>
+            <div class="text-caption">行列都能加，单元格直接点着改；Excel 排好的课表一键导入即覆盖。{{ gridDirty ? '有未保存的修改。' : '' }}</div>
           </div>
           <div class="panel-actions">
             <el-upload :show-file-list="false" accept=".xlsx,.xlsm" :auto-upload="false" :on-change="(f: any) => f.raw && onImportExcel(f.raw)">
@@ -400,11 +586,11 @@ onMounted(async () => {
             </tbody>
           </table>
         </div>
-        <p class="text-caption mt-sm">保存后，「学习计划」里的 AI 会直接读这张表来排时间。</p>
+        <p class="text-caption mt-sm">保存后，「生成计划」里的 AI 会直接读这张表来排时间。</p>
       </section>
 
-      <!-- ======== 学习计划 ======== -->
-      <section v-else-if="tab === 'plan'" key="plan" class="tab-panel">
+      <!-- ======== 学习计划：已生成计划库 ======== -->
+      <section v-else-if="tab === 'library'" key="library" class="tab-panel">
         <section class="card profile-card">
           <div class="h4 mb-sm">学习画像</div>
           <div v-if="profileLoading" class="text-caption">加载中…</div>
@@ -438,65 +624,109 @@ onMounted(async () => {
         </section>
 
         <section class="card">
-          <div class="h4 mb-sm">AI 学习计划</div>
-          <p class="text-caption mb-sm">AI 会先查你的课表、错题本和纪要覆盖，再排出一份可直接执行的计划。</p>
-          <div class="plan-controls">
-            <label class="plan-ctl">
-              <span>计划天数</span>
-              <el-input-number v-model="planDays" :min="1" :max="14" />
-            </label>
-            <label class="plan-ctl">
-              <span>每天时长（分钟）</span>
-              <el-select v-model="planMinutes" style="width: 130px">
-                <el-option v-for="m in [30, 45, 60, 90, 120]" :key="m" :value="m" :label="String(m)" />
-              </el-select>
-            </label>
-            <button class="btn btn-primary" type="button" :disabled="generating" @click="generatePlan">
-              <AppIcon name="spark" :size="15" />
-              {{ generating ? '规划中…' : '生成计划' }}
+          <template v-if="selectedPlan">
+            <button class="btn btn-secondary btn-sm" type="button" @click="backToLibrary">
+              ← 返回列表
             </button>
-          </div>
-          <p v-if="generating" class="field-hint">{{ PLAN_STEPS[planStep] }}</p>
-
-          <div v-for="plan in plans" :key="plan.id" class="plan-card">
-            <div class="plan-head">
-              <div>
-                <div class="plan-summary">{{ plan.summary || '我的学习计划' }}</div>
-                <div class="text-caption">{{ fmtTime(plan.created_at) }} · {{ plan.days.length }} 天</div>
+            <div class="plan-card">
+              <div class="plan-head">
+                <div>
+                  <div class="plan-summary">{{ selectedPlan.summary || '我的学习计划' }}</div>
+                  <div class="text-caption">生成于 {{ fmtTime(selectedPlan.created_at) }}</div>
+                </div>
+                <div class="plan-head-right">
+                  <el-progress type="dashboard" :percentage="planProgress(selectedPlan)" :width="56" :stroke-width="7" color="#5645d4" />
+                  <button class="plan-del" type="button" aria-label="删除计划" @click="removePlan(selectedPlan.id)">
+                    <AppIcon name="trash" :size="16" />
+                    删除
+                  </button>
+                </div>
               </div>
-              <div class="plan-head-right">
-                <span class="tag tag-purple">完成 {{ planProgress(plan) }}%</span>
-                <button class="icon-btn danger" type="button" aria-label="删除计划" @click="removePlan(plan.id)">
-                  <AppIcon name="trash" :size="14" />
+              <div class="plan-days">
+                <div v-for="day in selectedPlan.days" :key="day.label" class="plan-day">
+                  <div class="plan-day-head">
+                    <span class="plan-day-label">{{ day.label }}</span>
+                    <span class="plan-day-theme">{{ day.theme }}</span>
+                  </div>
+                  <label
+                    v-for="(task, i) in day.tasks"
+                    :key="i"
+                    class="plan-task"
+                    :class="{ done: isDone(selectedPlan.id, day.label, i) }"
+                  >
+                    <input type="checkbox" :checked="isDone(selectedPlan.id, day.label, i)" @change="toggleDone(selectedPlan.id, day.label, i)" />
+                    <span class="plan-task-text">
+                      {{ task.text }}
+                      <em v-if="task.minutes" class="plan-task-min">约 {{ task.minutes }} 分钟</em>
+                      <em v-if="task.ref" class="plan-task-ref">{{ task.ref }}</em>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <template v-else>
+            <div class="h4 mb-sm">已生成的学习计划</div>
+            <div v-if="!plans.length" class="text-caption">还没有学习计划。去「生成计划」板块让 AI 排一份。</div>
+            <div v-for="plan in plans" :key="plan.id" class="plan-row" @click="openPlan(plan)">
+              <div class="plan-row-main">
+                <div class="plan-summary">{{ plan.summary || '我的学习计划' }}</div>
+                <div class="text-caption">{{ fmtTime(plan.created_at) }} · {{ plan.days.length }} 个阶段</div>
+              </div>
+              <div class="plan-row-side">
+                <el-progress :percentage="planProgress(plan)" :stroke-width="9" color="#5645d4" style="width: 170px" />
+                <button class="plan-del" type="button" aria-label="删除计划" @click.stop="removePlan(plan.id)">
+                  <AppIcon name="trash" :size="15" />
                 </button>
               </div>
             </div>
-            <div class="plan-days">
-              <div v-for="day in plan.days" :key="day.day" class="plan-day">
-                <div class="plan-day-head">
-                  <span class="plan-day-num">第 {{ day.day }} 天</span>
-                  <span class="plan-day-theme">{{ day.theme }}</span>
-                </div>
-                <label
-                  v-for="(task, i) in day.tasks"
-                  :key="i"
-                  class="plan-task"
-                  :class="{ done: isDone(plan.id, day.day, i) }"
-                >
-                  <input type="checkbox" :checked="isDone(plan.id, day.day, i)" @change="toggleDone(plan.id, day.day, i)" />
-                  <span class="plan-task-text">
-                    {{ task.text }}
-                    <em v-if="task.minutes" class="plan-task-min">约 {{ task.minutes }} 分钟</em>
-                    <em v-if="task.ref" class="plan-task-ref">{{ task.ref }}</em>
-                  </span>
-                </label>
-              </div>
-            </div>
-          </div>
-          <div v-if="!plans.length && !generating" class="text-caption">还没有计划。设定天数，点「生成计划」让 AI 排一份。</div>
+          </template>
         </section>
       </section>
 
+      <!-- ======== 生成计划：表单 + 可中断 + 刷新保现场 ======== -->
+      <section v-else key="generate" class="card tab-panel">
+        <div class="h4 mb-sm">生成学习计划</div>
+        <p class="text-caption mb-sm">
+          选一份已生成的纪要做素材，定好时间范围和每天投入，AI 会查你的课表和错题本后均匀排布整个时间范围。
+        </p>
+
+        <div class="field-label">素材纪要（必选，只能选择已成功生成的纪要）</div>
+        <el-select v-model="planNoteId" filterable placeholder="选择纪要" style="width: 100%">
+          <el-option v-for="n in myNotes" :key="n.id" :value="n.id" :label="`${n.course} · ${n.title}`" />
+        </el-select>
+
+        <div class="field-label mt-sm">时间范围</div>
+        <el-date-picker
+          v-model="planRange"
+          type="daterange"
+          range-separator="至"
+          start-placeholder="开始日期"
+          end-placeholder="结束日期"
+          value-format="YYYY-MM-DD"
+          style="width: 100%"
+        />
+        <p v-if="planSpanDays > 0" class="field-tip">共 {{ planSpanDays }} 天，AI 会把学习内容均匀分布到每个阶段（长跨度自动按周分阶段）。</p>
+
+        <div class="field-label mt-sm">每天学习时长（最多 24 小时）</div>
+        <div class="duration-row">
+          <el-input-number v-model="planHours" :min="0" :max="24" /> 小时
+          <el-input-number v-model="planMinutes" :min="0" :max="59" :step="5" /> 分钟
+        </div>
+
+        <div class="gen-actions">
+          <button class="btn btn-primary gen-btn" type="button" :disabled="generating" @click="generatePlan">
+            <AppIcon name="spark" :size="15" />
+            {{ generating ? '生成中…' : '生成计划' }}
+          </button>
+          <button v-if="generating" class="btn btn-danger gen-btn interrupt-btn" type="button" @click="interruptPlan">
+            中断生成
+          </button>
+        </div>
+        <p v-if="generating" class="field-hint">{{ PLAN_STEPS[planStep] }}（页面刷新不会中断后台生成，回来会自动认领结果）</p>
+        <p v-if="planError" class="field-hint error">{{ planError }}</p>
+      </section>
     </Transition>
 
     <!-- 课表备份弹窗：查看 / 使用 / 重命名 / 删除 -->
@@ -524,32 +754,26 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.page { padding: 28px 32px 48px; max-width: 1200px; width: 100%; margin: 0 auto; }
 .study-head { margin-bottom: 20px; padding-bottom: 6px; }
 .study-tabs { display: flex; gap: 8px; margin-top: 18px; background: var(--bg-soft, #f7f7f5); padding: 6px; border-radius: 14px; width: fit-content; }
 .study-tab { display: flex; align-items: center; gap: 7px; border: none; background: transparent; padding: 10px 24px; border-radius: 11px; font-size: 14.5px; font-weight: 600; color: var(--ink-2, #4b5563); cursor: pointer; transition: all 0.18s ease; }
 .study-tab:hover { color: var(--brand, #5645d4); }
 .study-tab.active { background: #fff; color: var(--brand, #5645d4); box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08); }
-.grid-scroll { max-height: 580px; overflow: auto; }
-.grid-head-input { min-width: 160px; padding: 13px 16px; font-size: 14px; }
-.grid-cell-input { min-width: 160px; padding: 12px 16px; font-size: 14px; }
-.grid-table td { height: 46px; }
-.backup-list { display: flex; flex-direction: column; gap: 12px; }
-.backup-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 14px 18px; }
-.backup-name { font-size: 15px; font-weight: 600; }
-.backup-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .tab-panel { margin: 0; }
 .tab-fade-enter-active, .tab-fade-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
 .tab-fade-enter-from, .tab-fade-leave-to { opacity: 0; transform: translateY(10px); }
 .panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .panel-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.grid-scroll { overflow-x: auto; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; }
-.grid-table { border-collapse: collapse; width: 100%; min-width: 640px; }
+.grid-scroll { overflow: auto; max-height: 580px; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; }
+.grid-table { border-collapse: collapse; width: 100%; min-width: 760px; }
 .grid-table th, .grid-table td { border: 1px solid var(--line, #e5e7eb); padding: 0; position: relative; }
 .grid-head-cell { background: var(--bg-soft, #f7f7f5); }
-.grid-head-input { border: none; background: transparent; width: 100%; min-width: 110px; padding: 9px 12px; font-size: 13px; font-weight: 700; outline: none; }
-.grid-cell-input { border: none; background: transparent; width: 100%; min-width: 110px; padding: 9px 12px; font-size: 13px; outline: none; }
+.grid-head-input { border: none; background: transparent; width: 100%; min-width: 160px; padding: 13px 16px; font-size: 14px; font-weight: 700; outline: none; }
+.grid-cell-input { border: none; background: transparent; width: 100%; min-width: 160px; padding: 12px 16px; font-size: 14px; outline: none; }
+.grid-table td { height: 46px; }
 .grid-cell-input:focus, .grid-head-input:focus { background: var(--brand-soft, #f2f0ff); }
-.grid-del { position: absolute; top: 2px; right: 2px; width: 18px; height: 18px; border: none; border-radius: 6px; background: transparent; color: var(--ink-2, #9ca3af); font-size: 14px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+.grid-del { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: none; border-radius: 6px; background: transparent; color: var(--ink-2, #9ca3af); font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
 .grid-table th:hover .grid-del, .grid-table td:hover .grid-del { opacity: 1; }
 .grid-del:hover { background: var(--danger-soft, #fee2e2); color: var(--danger, #dc2626); }
 .grid-corner { width: 26px; background: var(--bg-soft, #f7f7f5); }
@@ -571,24 +795,34 @@ onMounted(async () => {
 .mini-bar-track { flex: 1; height: 10px; background: var(--bg-soft, #f3f4f6); border-radius: 5px; overflow: hidden; }
 .mini-bar-fill { height: 100%; background: var(--brand, #5645d4); border-radius: 5px; }
 .mini-bar-num { width: 26px; font-size: 12px; color: var(--ink-2, #6b7280); }
-.plan-controls { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
-.plan-ctl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink-2, #374151); }
-.field-hint { font-size: 12px; color: var(--ink-2, #6b7280); margin-top: 8px; }
-.plan-card { border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 14px 16px; margin-top: 12px; }
-.plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.plan-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 14px 18px; margin-bottom: 12px; cursor: pointer; transition: all 0.15s ease; }
+.plan-row:hover { border-color: var(--brand, #5645d4); box-shadow: 0 4px 14px rgba(17, 24, 39, 0.06); }
+.plan-row-main { min-width: 0; }
 .plan-summary { font-size: 15px; font-weight: 700; }
-.plan-head-right { display: flex; align-items: center; gap: 8px; }
+.plan-row-side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+.plan-del { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--danger, #dc2626); border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; }
+.plan-del:hover { background: var(--danger-soft, #fee2e2); border-color: var(--danger, #dc2626); }
+.plan-card { border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 16px 18px; margin-top: 12px; }
+.plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 12px; }
+.plan-summary { font-size: 16px; font-weight: 700; }
+.plan-head-right { display: flex; align-items: center; gap: 12px; }
 .plan-days { display: flex; flex-direction: column; gap: 12px; }
-.plan-day { background: var(--bg-soft, #f8fafc); border-radius: 12px; padding: 10px 14px; }
-.plan-day-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; }
-.plan-day-num { font-size: 13px; font-weight: 800; color: var(--brand, #5645d4); white-space: nowrap; }
+.plan-day { background: var(--bg-soft, #f8fafc); border-radius: 12px; padding: 11px 14px; }
+.plan-day-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; flex-wrap: wrap; }
+.plan-day-label { font-size: 13px; font-weight: 800; color: var(--brand, #5645d4); white-space: nowrap; }
 .plan-day-theme { font-size: 13px; font-weight: 600; }
 .plan-task { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; cursor: pointer; }
 .plan-task input { margin-top: 3px; accent-color: var(--brand, #5645d4); }
 .plan-task-text { font-size: 13px; line-height: 1.5; }
 .plan-task.done .plan-task-text { text-decoration: line-through; opacity: 0.55; }
 .plan-task-min, .plan-task-ref { font-style: normal; font-size: 11px; color: var(--ink-2, #6b7280); margin-left: 6px; }
-.kind-label { font-size: 14px; font-weight: 700; }
-.kind-desc { font-size: 12px; color: var(--ink-2, #6b7280); }
-.field-label { font-size: 13px; font-weight: 600; color: var(--ink-2, #374151); margin-bottom: 6px; }
+.field-label { font-size: 13px; font-weight: 600; color: var(--ink-2, #374151); margin-bottom: 6px; margin-top: 14px; }
+.mt-sm { margin-top: 12px; }
+.field-hint { font-size: 12px; color: var(--ink-2, #6b7280); margin-top: 8px; }
+.field-hint.error { color: var(--danger, #dc2626); }
+.duration-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2, #374151); }
+.gen-actions { display: flex; gap: 10px; margin-top: 16px; }
+.gen-btn { flex: 1; padding: 12px; font-size: 15px; }
+.interrupt-btn { flex: 0 0 140px; }
+.mb-sm { margin-bottom: 12px; }
 </style>
