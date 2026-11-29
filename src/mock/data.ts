@@ -158,6 +158,8 @@ export interface ChatAttachment {
   kind: UploadKind
   size: string
   preview?: string // 图片附件的本地预览地址（objectURL）
+  /** 待上传的原始文件（提问时随 multipart 上传；历史恢复的消息无此字段） */
+  file?: File
 }
 
 export interface ChatMessage {

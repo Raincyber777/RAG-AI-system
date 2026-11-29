@@ -1,23 +1,20 @@
 <script setup lang="ts">
 /**
  * 智能问答：基于课堂纪要知识库的多轮问答（核心前台）
- * - 左侧：对话列表（新增 / 置顶 / 重命名 / 删除，可关联课堂）+ 搜索 + 常显滚动条（折叠状态持久化）
- * - 右侧：聊天窗口（流式回答 / 录音时间戳与图片来源引用 / 语音输入 / 附件上传）
- * - 提问记录导航：千问式右侧悬浮面板，悬停展开、点击定位，固定在滚动条左侧不遮挡
- * 回答为前端演示，接入真实模型后仅需替换 runStages / startStream 中的回调；
- * 流式任务按会话登记（askTasks）：切换对话不打断后台回答，答完落在原会话
+ * 对话引擎已抽至 store/qaChat（模块级单例）：本页面与悬浮球快问共享同一份
+ * 会话 / 消息 / 流式任务状态——任意一端的操作与生成状态对另一端实时可见。
+ * 本文件仅保留：页面私有 UI（侧栏开合 / 附件菜单 / 语音识别实例 / 滚动容器）与模板装配。
  */
 import { ref, reactive, nextTick, computed, watch, onMounted, onBeforeUnmount, onDeactivated, onActivated } from 'vue'
-import { ElMessage } from 'element-plus'
-
-// 组件名固定：AppLayout 的 keep-alive include 依赖它，路由切走再回来保持对话现场
-defineOptions({ name: 'QAPage' })
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
 import SparkMark from '@/components/SparkMark.vue'
 import { classNotes, ensureNotesLoaded } from '@/store/study'
 import { currentUser, isGuest } from '@/store/auth'
-import { downloadGeneratedFile, qaApi, streamAsk, type ApiQaRecord } from '@/api'
+import * as engine from '@/store/qaChat'
+import type { AiStage } from '@/store/qaChat'
+import { downloadGeneratedFile, qaApi } from '@/api'
 import { BASE, getToken } from '@/api/http'
 import SafetyModal, { type SafetyNotice } from '@/components/SafetyModal.vue'
 import { demoReply, type ChatMessage, type ChatAttachment, type Citation } from '@/mock/data'
@@ -26,470 +23,89 @@ import { UPLOAD_ACCEPT, UPLOAD_KIND_META, UPLOAD_MAX_MB, detectUploadKind, forma
 const route = useRoute()
 const router = useRouter()
 
-// ---------- 对话列表（可关联课堂，也可自由追问） ----------
-interface QaSession {
-  id: string
-  title: string
-  noteId?: string // 关联的课堂纪要
-  pinned?: boolean
-  pinnedAt?: number
+defineOptions({ name: 'QAPage' })
+
+// ---------- 共享引擎委托（模板绑定别名：与抽取前同名，模板零改动） ----------
+const qaSessions = engine.qaSessions
+const sessionSearch = engine.sessionSearch
+const activeSessionId = engine.activeSessionId
+const editId = engine.editId
+const editTitle = engine.editTitle
+const deleteTarget = engine.deleteTarget
+const sessionGroups = engine.sessionGroups
+const activeMessages = engine.activeMessages
+const activeSession = engine.activeSession
+const activeNote = engine.activeNote
+const messageStore = engine.messagesFor
+const messagesFor = engine.messagesFor
+const askTasks = engine.askTasks
+const activeTask = engine.activeTask
+const isTyping = engine.isTyping
+const isStreaming = engine.isStreaming
+const viewStage = computed(() => (engine.viewStage.value as AiStage) ?? null)
+const viewStreamingId = engine.viewStreamingId
+const viewRefineRound = engine.viewRefineRound
+const doneNotes = engine.doneNotes
+const totalChunks = engine.totalChunks
+const hasNotes = engine.hasNotes
+const shownSuggestions = engine.shownSuggestions
+const suggestions = engine.suggestions
+const safetyNotice = engine.safetyNotice
+const healthTip = engine.healthTip
+const actionTip = engine.actionTip
+const quoteMsg = engine.quoteMsg
+const rollbackTarget = engine.rollbackTarget
+const rollbackBusy = engine.rollbackBusy
+const rollbackError = engine.rollbackError
+const attachments = engine.attachments
+const attachTip = engine.attachTip
+const createSession = engine.createSession
+const switchSession = engine.switchSession
+const togglePin = engine.togglePin
+const startRename = engine.startRename
+const commitRename = engine.commitRename
+const cancelRename = engine.cancelRename
+const confirmDelete = engine.confirmDelete
+const loadHistory = engine.loadHistory
+const ensureNoteSession = engine.ensureNoteSession
+const removeAttachment = engine.removeAttachment
+const handleAttachFiles = engine.handleAttachFiles
+const flashAttachTip = engine.flashAttachTip
+const copyMessage = engine.copyMessage
+const quoteFor = engine.quoteFor
+const askRollback = engine.askRollback
+const confirmRollback = engine.confirmRollback
+const regenerate = engine.regenerate
+const stopActiveTask = engine.stopActiveTask
+const renderAnswer = engine.renderAnswer
+const STAGE_ICON = engine.STAGE_ICON
+const MAX_ATTACH = engine.MAX_ATTACH
+const downloadMsgFile = (msg: ChatMessage) => {
+  if (!msg.file) return
+  void engine.downloadMsgFile(msg.file.id, msg.file.name)
+}
+const segLevel = (score: number) => Math.min(10, Math.max(1, Math.round(score * 10)))
+const citeIcon = (c: Citation) => (c.kind === 'audio' ? 'headphones' : c.kind === 'external' ? 'globe' : c.kind === 'kb' || c.kind === 'doc' ? 'file' : 'image')
+const citeMarkText = (c: Citation) => (c.kind === 'audio' ? `录音 ${c.mark}` : c.kind === 'external' ? '外部来源' : c.mark)
+function stageText(stage: AiStage) {
+  return engine.stageText(stage, engine.viewRefineRound.value)
 }
 
-const qaSessions = ref<QaSession[]>([])
-const sessionSearch = ref('')
-const activeSessionId = ref('')
-// 会话面板可横向收起 / 展开；折叠状态持久化，跳转其他页面再回来保持上次的开合
+// ---------- 页面私有 UI：侧栏开合 ----------
 const SIDEBAR_KEY = 'zy_qa_sidebar_open'
 const sessionsOpen = ref(localStorage.getItem(SIDEBAR_KEY) !== '0')
 watch(sessionsOpen, (v) => localStorage.setItem(SIDEBAR_KEY, v ? '1' : '0'))
 
-// ---------- 自由对话会话持久化（按账号隔离） ----------
-// 会话标识 'qa'+时间戳 同时作为 QaRecord.session_ref 存后端：刷新后列表从 localStorage 恢复，
-// 消息进会话时按 session 从 /api/qa/ 拉回（loadHistory）。课内会话随纪要自动重建，不落盘。
-const uidKey = () => `${currentUser.value?.id ?? 'guest'}`
-
-function loadFreeSessions(): QaSession[] {
-  try {
-    const arr = JSON.parse(localStorage.getItem(`zy_qa_sessions:${uidKey()}`) || '[]') as QaSession[]
-    return Array.isArray(arr) ? arr.filter((s) => s && typeof s.id === 'string' && typeof s.title === 'string') : []
-  } catch {
-    return []
-  }
+// ---------- 侧栏删除确认 ----------
+function confirmRemove(s: typeof qaSessions.value[number]) {
+  engine.confirmDelete()
+  void s
+}
+function askDelete(s: typeof qaSessions.value[number]) {
+  deleteTarget.value = s
 }
 
-function persistFreeSessions() {
-  localStorage.setItem(`zy_qa_sessions:${uidKey()}`, JSON.stringify(qaSessions.value.filter((s) => !s.noteId)))
-}
-
-watch(qaSessions, persistFreeSessions, { deep: true })
-
-watch(activeSessionId, (v) => {
-  localStorage.setItem(`zy_qa_active:${uidKey()}`, v || '')
-})
-
-// 纪要被删除 → 对应课内对话条目同步移除（重新生成等状态变化不动条目，问答记录仍在）
-watch(
-  () => classNotes.value.map((n) => n.id).join('|'),
-  () => {
-    qaSessions.value = qaSessions.value.filter((s) => !s.noteId || classNotes.value.some((n) => n.id === s.noteId))
-  }
-)
-
-const doneNotes = computed(() => classNotes.value.filter((n) => n.status === 'done'))
-const totalChunks = computed(() => doneNotes.value.reduce((s, n) => s + n.chunkCount, 0))
-
-const dayStr = (offset: number) => {
-  const d = new Date(Date.now() - offset * 86400000)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-const todayStr = dayStr(0)
-const yestStr = dayStr(1)
-
-function groupOf(s: QaSession): '今天' | '昨天' | '更早' {
-  if (!s.noteId) return '今天'
-  const note = classNotes.value.find((n) => n.id === s.noteId)
-  const day = note ? note.date.slice(0, 10) : todayStr
-  if (day === todayStr) return '今天'
-  if (day === yestStr) return '昨天'
-  return '更早'
-}
-
-// 分组：置顶组在最上（后置顶的排在先置顶的前面），其余按 今天 / 昨天 / 更早。
-// 课内对话条目标题实时派生（优先纪要标题）：条目可能在纪要列表加载完成前创建，
-// 创建时冻结的兜底标题在这里自愈（reactive 依赖 classNotes，加载完成后重算）
-const sessionGroups = computed(() => {
-  const q = sessionSearch.value.trim()
-  const match = (s: QaSession) => (s.noteId ? noteSessionTitle(s.noteId, s.title) : s.title).includes(q)
-  const groups: { label: string; items: QaSession[] }[] = []
-  const pinned = qaSessions.value
-    .filter((s) => s.pinned && match(s))
-    .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
-  if (pinned.length) groups.push({ label: '置顶', items: pinned })
-  for (const g of ['今天', '昨天', '更早'] as const) {
-    const items = qaSessions.value
-      .filter((s) => !s.pinned && match(s) && groupOf(s) === g)
-      .map((s) => (s.noteId ? { ...s, title: noteSessionTitle(s.noteId, s.title) } : s))
-    if (items.length) groups.push({ label: g, items })
-  }
-  return groups
-})
-
-// ---------- 会话管理：新增 / 置顶 / 重命名 / 删除 ----------
-/** 课内对话条目标题：优先纪要标题（更可读），纪要尚未加载时用后端会话标题兜底 */
-function noteSessionTitle(noteId: string, fallback: string): string {
-  return classNotes.value.find((n) => n.id === noteId)?.title || fallback
-}
-
-function ensureNoteSession(noteId: string, fallbackTitle = '课内对话') {
-  if (!noteId || qaSessions.value.some((s) => s.id === noteId)) return
-  qaSessions.value.push({ id: noteId, title: noteSessionTitle(noteId, fallbackTitle), noteId })
-}
-
-/** 从后端对话目录补齐课内对话条目：只展示 question_count>0 的（真的发生过问答）。
- * 生成新纪要不再自动出现对话（2026-11-09 反馈）；失败静默（下次进入重试）。
- * 已有条目不覆盖标题，保留用户重命名。 */
-async function syncNoteSessions() {
-  if (isGuest.value) return
-  try {
-    for (const s of await qaApi.sessions()) {
-      if (s.note && s.question_count > 0 && !qaSessions.value.some((x) => x.id === String(s.note))) {
-        qaSessions.value.push({ id: String(s.note), title: noteSessionTitle(String(s.note), s.title), noteId: String(s.note) })
-      }
-    }
-  } catch { /* 目录拉取失败不阻塞页面 */ }
-}
-
-function createSession() {
-  const s: QaSession = { id: 'qa' + Date.now(), title: '新的对话' }
-  qaSessions.value.unshift(s)
-  activeSessionId.value = s.id // 不打断其他会话还在后台进行的回答
-  messagesFor(s.id)
-}
-
-function togglePin(s: QaSession) {
-  if (s.pinned) {
-    s.pinned = false
-    s.pinnedAt = undefined
-  } else {
-    s.pinned = true
-    s.pinnedAt = Date.now()
-  }
-  if (s.noteId) void qaApi.updateSession(s.noteId, { pinned: s.pinned }).catch(() => {}) // 课内对话置顶落库
-}
-
-// 行内重命名
-const editId = ref<string | null>(null)
-const editTitle = ref('')
-
-function startRename(s: QaSession) {
-  editId.value = s.id
-  editTitle.value = s.title
-  nextTick(() => {
-    const el = document.querySelector('.rename-input') as HTMLInputElement | null
-    el?.focus()
-    el?.select()
-  })
-}
-function commitRename() {
-  const s = qaSessions.value.find((x) => x.id === editId.value)
-  const t = editTitle.value.trim()
-  if (s && t) {
-    s.title = t
-    if (s.noteId) void qaApi.updateSession(s.noteId, { title: t }).catch(() => {}) // 课内对话重命名落库
-  }
-  editId.value = null
-}
-function cancelRename() {
-  editId.value = null
-}
-
-// 删除；若删除的是当前对话则自动切到剩余的第一个
-function removeSession(s: QaSession) {
-  const idx = qaSessions.value.indexOf(s)
-  if (idx !== -1) qaSessions.value.splice(idx, 1)
-  delete messageStore[s.id]
-  loadedSessions.delete(s.id)
-  const task = askTasks.get(s.id)
-  if (task) stopTask(task) // 被删会话的回答没有存在意义：断开并清场
-  // 课内对话删除落库（后端连同该纪要的问答记录一起清），否则下次进入会从目录里回来
-  if (s.noteId) {
-    void qaApi.deleteSession(s.noteId).catch(() => {})
-    // 删的是 URL ?note= 直达目标时清掉参数，否则刷新会被 onMounted 的直达兜底原样建回
-    if (route.query.note === s.noteId) void router.replace({ query: { ...route.query, note: undefined } })
-  }
-  if (activeSessionId.value === s.id) {
-    const first = qaSessions.value[0]
-    if (first) {
-      activeSessionId.value = first.id
-      messagesFor(first.id)
-    } else {
-      activeSessionId.value = ''
-    }
-  }
-}
-
-// 删除前二次确认
-const deleteTarget = ref<QaSession | null>(null)
-function confirmDelete() {
-  if (deleteTarget.value) removeSession(deleteTarget.value)
-  deleteTarget.value = null
-}
-
-// ---------- 消息（按对话隔离） ----------
-const messageStore = reactive<Record<string, ChatMessage[]>>({})
-
-function messagesFor(id: string): ChatMessage[] {
-  if (!messageStore[id]) messageStore[id] = []
-  return messageStore[id]
-}
-
-const activeMessages = computed<ChatMessage[]>(() =>
-  activeSessionId.value ? (messageStore[activeSessionId.value] ?? []) : []
-)
-
-const activeSession = computed(() => {
-  const s = qaSessions.value.find((x) => x.id === activeSessionId.value)
-  // 课内对话标题实时派生（同 sessionGroups，兜底标题在纪要加载后自愈）
-  return s?.noteId ? { ...s, title: noteSessionTitle(s.noteId, s.title) } : s
-})
-const activeNote = computed(() =>
-  activeSession.value?.noteId ? classNotes.value.find((n) => n.id === activeSession.value?.noteId) : undefined
-)
-
-// ---------- 历史记录（来自后端问答记录，会话首次切入时拉取一次） ----------
-const loadedSessions = new Set<string>()
-
-/** 引用片段清洗：去 markdown 记号 / OCR 截图路径 / html 标签，压成一段整齐文本 */
-function cleanSnippet(raw: string) {
-  return raw
-    .replace(/<img[^>]*>/gi, ' ')
-    .replace(/<[^<>\n]{1,120}>/g, ' ')
-    .replace(/[!！]\s*\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\(?[A-Za-z]:[\\/][^)]*?\.(?:png|jpe?g|gif|webp|bmp)\)?/gi, ' ')
-    .replace(/!?\[[^\]]*\]/g, ' ')
-    .replace(/[#*`~|]+/g, ' ')
-    .replace(/-+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .replace(/\s+([，。；、！？])/g, '$1')
-    .replace(/。{2,}/g, '。')
-    .trim()
-    .replace(/^[^A-Za-z0-9一-鿿]+/, '')
-}
-
-/** 后端引用条目 → 卡片数据（历史恢复与流式结束两处共用，渲染口径一致） */
-function toCitations(refs: ApiQaRecord['references'], noteTitle: string): Citation[] {
-  return (Array.isArray(refs) ? refs : []).map((ref, i) => {
-    const ext = ref.kind === 'external'
-    const doc = ref.kind === 'doc'
-    return {
-      no: i + 1,
-      kind: ext ? 'external' : doc ? 'doc' : ref.time ? 'audio' : 'kb',
-      mark: ext ? (ref.label || '外部来源') : doc ? (ref.label || '上传文档') : ref.time || ref.label,
-      // 自由对话的跨纪要引用没有会话级标题，卡片名取引用自带的纪要标题
-      note: ext ? '网络检索' : doc ? '上传文档' : (ref.label || noteTitle),
-      snippet: cleanSnippet(ref.detail ?? ''),
-      score: ext ? 0 : Math.max(0.6, 0.92 - i * 0.08),
-      url: ref.url,
-    }
-  })
-}
-
-/** 后端问答记录 → 会话内两条消息（用户提问 + 助手回答） */
-function recordToMessages(r: ApiQaRecord): ChatMessage[] {
-  const citations = toCitations(r.references, r.note_title)
-  const time = r.created_at.slice(11, 16) || now()
-  return [
-    { id: 'q' + r.id, role: 'user', content: r.question, time },
-    {
-      id: 'a' + r.id, role: 'assistant', content: r.answer,
-      citations, followups: r.followups, qaId: r.id, file: r.file, time,
-    },
-  ]
-}
-
-async function loadHistory(id: string) {
-  if (loadedSessions.has(id) || isGuest.value) return
-  const s = qaSessions.value.find((x) => x.id === id)
-  if (!s) return
-  loadedSessions.add(id)
-  try {
-    // 课内会话按纪要拉取；自由对话按会话标识拉取（后端 QaRecord.session_ref）
-    const records = await (s.noteId ? qaApi.list(s.noteId) : qaApi.list(undefined, id))
-    // 后端按时间倒序返回，聊天气泡需正序（与实时追问的追加顺序一致）
-    messagesFor(id).push(...records.reverse().flatMap(recordToMessages))
-    if (id === activeSessionId.value) scrollToBottom(true)
-  } catch {
-    loadedSessions.delete(id) // 加载失败：切回该会话时可重试
-  }
-}
-
-function switchSession(id: string) {
-  if (id === activeSessionId.value) return
-  // 不打断当前会话的流式回答：任务绑在会话上后台继续，切回来接着显示
-  activeSessionId.value = id
-  messagesFor(id)
-  void loadHistory(id)
-  scrollToBottom(true)
-}
-
-// ---------- AI 状态机 ----------
-const input = ref('')
-const composerInput = ref<HTMLTextAreaElement | null>(null)
-
-type AiStage = 'searching' | 'thinking' | 'composing' | 'validating' | 'refining'
-const STAGE_TEXT: Record<AiStage, string> = {
-  searching: '正在检索课堂知识库',
-  thinking: '正在思考',
-  composing: '正在组织回答',
-  validating: '正在校验引用来源',
-  refining: '正在修正回答',
-}
-const STAGE_ICON: Record<AiStage, string> = {
-  searching: 'database',
-  thinking: 'spark',
-  composing: 'edit',
-  validating: 'shield',
-  refining: 'refresh',
-}
-
-/** 每个会话独立的流式任务：任务绑定会话而非页面全局，切换对话不打断后台回答——
- * 切走后照常答完入库，气泡落在原会话，切回来继续走字（2026-11-05 用户反馈） */
-interface AskTask {
-  sid: string
-  phase: 'typing' | 'streaming' // typing=前置阶段动画 streaming=逐字输出
-  buf: AskBuf
-  promise: Promise<ApiQaRecord | null> | null
-  abort: AbortController
-  msg: ChatMessage | null // 进入 streaming 时创建的正式气泡
-  stage: AiStage | null
-  stageTimers: number[]
-  streamLaunch: number | null
-  stageCycle: number | null
-  backendStage: boolean
-  refineRound: number
-  trace: string[] // AI 思考轨迹：status 帧转人话按序累积（检索得分/证据审阅/引用校验）
-  reveal: number
-  lastMoveAt: number
-  timer: number | null
-}
-const askTasks = reactive(new Map<string, AskTask>())
-const activeTask = computed<AskTask | null>(() => askTasks.get(activeSessionId.value) ?? null)
-const isTyping = computed(() => activeTask.value?.phase === 'typing')
-const isStreaming = computed(() => activeTask.value?.phase === 'streaming')
-// 模板引用的阶段状态一律取自当前会话的任务：后台任务的气泡由各自的追赶定时器推进，
-// 不随切换丢失；切回会话时模板重新读到任务状态即可续显
-const viewStage = computed<AiStage | null>(() => activeTask.value?.stage ?? null)
-const viewStreamingId = computed(() => activeTask.value?.msg?.id ?? '')
-const viewRefineRound = computed(() => activeTask.value?.refineRound ?? 0)
-
-// 阶段文案：修正轮带轮次（如「正在修正回答（第 2 轮）」），其余直接取表
-function stageText(stage: AiStage) {
-  return stage === 'refining' && viewRefineRound.value > 1
-    ? `${STAGE_TEXT[stage]}（第 ${viewRefineRound.value} 轮）`
-    : STAGE_TEXT[stage]
-}
-
-function clearTaskTimers(t: AskTask) {
-  while (t.stageTimers.length) {
-    const id = t.stageTimers.pop()
-    if (id !== undefined) window.clearTimeout(id)
-  }
-  if (t.streamLaunch !== null) { window.clearTimeout(t.streamLaunch); t.streamLaunch = null }
-  if (t.stageCycle !== null) { window.clearInterval(t.stageCycle); t.stageCycle = null }
-  if (t.timer !== null) { window.clearInterval(t.timer); t.timer = null }
-}
-
-function runStages(t: AskTask) {
-  t.stage = 'searching'
-  t.stageTimers.push(window.setTimeout(() => { t.stage = 'thinking' }, 1100))
-  t.stageTimers.push(window.setTimeout(() => { t.stage = 'composing' }, 2400))
-  t.streamLaunch = window.setTimeout(() => { startStream(t) }, 3300)
-}
-
-// 流式等待期状态：正式消息气泡已创建但首字未到（检索 / 外部搜索耗时不定），
-// 必须持续显示阶段文案，绝不能渲染成无字空框；阶段在思考 / 组织间轮换表示活跃
-function stopTaskCycle(t: AskTask) {
-  if (t.stageCycle !== null) { window.clearInterval(t.stageCycle); t.stageCycle = null }
-}
-
-function startStageCycle(t: AskTask) {
-  stopTaskCycle(t)
-  t.stageCycle = window.setInterval(() => {
-    t.stage = t.stage === 'thinking' ? 'composing' : 'thinking'
-  }, 3500)
-}
-
-// 后端 status 帧驱动真实阶段（agent 流水线：路由 / 多轮生成 / 校验 / 修正）。
-// 收到帧即停掉本地假轮换并清掉假阶段定时器（streamLaunch 不能动），此后阶段完全由后端推进；
-// 通用问答（非 agent 链路）没有 status 帧，维持本地轮换不变。
-function onTaskStatus(t: AskTask, stage: string, round?: number) {
-  t.backendStage = true
-  while (t.stageTimers.length) {
-    const id = t.stageTimers.pop()
-    if (id !== undefined) window.clearTimeout(id)
-  }
-  stopTaskCycle(t)
-  if ((round ?? 0) > t.refineRound) t.refineRound = round!
-  t.stage = stage === 'validating' ? 'validating'
-    : stage === 'retrieving' ? 'searching'
-    : stage === 'generating' ? 'composing'
-    : (round ?? 1) > 1 ? 'refining' : 'thinking'
-}
-
-// 思考轨迹：status 帧转可读文本按序累积；检索回执带候选相似度（可解释性：三档阈值判定看得见）
-function traceLine(data: Record<string, unknown>): string | null {
-  const stage = String(data.stage ?? '')
-  const round = Number(data.round ?? 0)
-  switch (stage) {
-    case 'routing': return '路由判定：选择问答链路'
-    case 'reasoning': return round > 1 ? `第 ${round} 轮推理与工具调用` : '开始推理，决定检索策略'
-    case 'retrieving': return '检索课堂纪要片段…'
-    case 'retrieved': {
-      const scores = Array.isArray(data.scores) ? (data.scores as number[]).map((s) => s.toFixed(2)).join(' / ') : ''
-      return `检索回执：候选片段相似度 ${scores || '无'}${scores ? '（≥0.42 强相关）' : ''}`
-    }
-    case 'searching': return '课堂资料不足，联网补充检索'
-    case 'reviewing': return `证据审阅：保留 ${data.kept ?? 0} 条可引用来源`
-    case 'validating': return '引用与来源强制校验'
-    case 'generating': return '正在生成文件…'
-    case 'analyzing': return '读取错题本与画像数据'
-    case 'planning': return `编排 ${data.days ?? ''} 天学习计划`
-    default: return null
-  }
-}
-
-function onTaskTrace(t: AskTask, data: Record<string, unknown>) {
-  const line = traceLine(data)
-  if (!line) return
-  t.trace.push(line)
-  if (t.msg) t.msg.trace = t.trace // 轨迹随任务推进同步到气泡，切会话回来不丢
-}
-
-/** 终止某个会话的生成：真正断开 SSE——后端断流兜底会把已生成内容收尾入库，
- * 气泡保留已生成的部分并注明已停止（刷新后从服务端读回部分回答） */
-function stopTask(t: AskTask) {
-  clearTaskTimers(t)
-  t.abort.abort()
-  if (askTasks.get(t.sid) === t) askTasks.delete(t.sid)
-  if (t.msg) t.msg.content = (t.msg.content || '') + (t.msg.content ? '\n\n（已停止生成）' : '已停止生成')
-}
-
-function stopGenerating() {
-  const t = activeTask.value
-  if (t) stopTask(t)
-}
-
-// 把当前对话关联课堂的纪要标题代入演示回答（更贴近真实观感）
-function buildReply() {
-  const note = activeNote.value
-  if (!note) return demoReply
-  const prefix = `根据「${note.title}」的课堂纪要与转写稿，回答如下：\n\n`
-  return { content: prefix + demoReply.content, citations: demoReply.citations as Citation[] }
-}
-
-// 回答正文渲染：先转义 HTML，再做引用标记 [1] 上标与网址链接化（来源说明里的网址可点击直达）
-function renderContent(text: string) {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/\[(\d+)\]/g, '<sup class="cite-mark">[$1]</sup>')
-    .replace(/https?:\/\/[^\s<>"'），。；、！？（()]+/g, (u) => `<a class="content-link" href="${u}" target="_blank" rel="noopener">${u}</a>`)
-}
-
-// 来源说明分区：正文与「—— 来源说明 ——」后的来源列表分开渲染，
-// 来源区弱化为小字灰字，不和正文同样突显（2026-10-26 用户反馈）
-const SOURCE_MARK = '—— 来源说明 ——'
-function renderAnswer(text: string) {
-  const i = text.indexOf(SOURCE_MARK)
-  if (i < 0) return renderContent(text)
-  const body = renderContent(text.slice(0, i).replace(/\n+$/, ''))
-  const src = renderContent(text.slice(i + SOURCE_MARK.length).replace(/^\n+/, ''))
-  return `${body}<div class="src-note"><div class="src-note-title">来源说明</div>${src}</div>`
-}
-
-// ---------- 滚动与导航 ----------
+// ---------- 提问记录导航（千问式右缘悬浮） ----------
 const messagesEl = ref<HTMLDivElement>()
 function scrollToBottom(instant = false) {
   nextTick(() => {
@@ -497,6 +113,8 @@ function scrollToBottom(instant = false) {
     el?.scrollTo({ top: el.scrollHeight, behavior: instant ? 'auto' : 'smooth' })
   })
 }
+// 引擎内容变化 → 本页面消息区跟随滚动（悬浮球同样监听 tick 滚动自己的列表）
+watch(engine.scrollTick, () => scrollToBottom())
 
 const showToBottom = ref(false)
 function onMessagesScroll() {
@@ -512,7 +130,7 @@ function toBottom() {
 const flashId = ref('')
 let flashTimer: number | null = null
 const outline = computed(() =>
-  activeMessages.value.filter((m) => m.role === 'user').map((m) => ({ id: m.id, text: m.content }))
+  activeMessages.value.filter((m) => m.role === 'user').map((m) => ({ id: m.id, text: m.content })),
 )
 
 function jumpTo(id: string) {
@@ -526,36 +144,13 @@ function jumpTo(id: string) {
   flashTimer = window.setTimeout(() => { flashId.value = '' }, 1400)
 }
 
-// ---------- 提问记录导航 ----------
-// 千问式交互：固定在消息区右缘（滚动条左侧），纯 CSS 悬停 / 键盘聚焦展开，点击条目定位
-
-// ---------- 附件上传（输入框左下角“+”菜单；格式与工作台上传完全一致，最多 8 个，支持拖拽） ----------
-type AttachKind = UploadKind
-interface AttachItem {
-  id: string
-  name: string
-  kind: AttachKind
-  size: string
-  preview?: string
-  file?: File // 附件原始文件，提问时随 multipart 上传（图片→视觉问答 / 文档→解析文本作答）
-}
-const MAX_ATTACH = 8
-
-const attachments = ref<AttachItem[]>([])
+// ---------- 附件菜单（页面私有 DOM 交互；附件数据在 store） ----------
 const attachMenuOpen = ref(false)
 const attachMenuRoot = ref<HTMLElement>()
 const attachInput = ref<HTMLInputElement>()
 const attachAccept = ref('')
 const attachDragover = ref(false)
-const attachTip = ref('')
-let attachTipTimer: number | null = null
 let dragDepth = 0
-
-function flashAttachTip(msg: string) {
-  attachTip.value = msg
-  if (attachTipTimer) window.clearTimeout(attachTipTimer)
-  attachTipTimer = window.setTimeout(() => { attachTip.value = '' }, 2600)
-}
 
 function toggleAttachMenu() {
   attachMenuOpen.value = !attachMenuOpen.value
@@ -563,10 +158,9 @@ function toggleAttachMenu() {
 function closeAttachMenu() {
   attachMenuOpen.value = false
 }
-
 function pickAttach(kind: 'image' | 'doc') {
-  if (attachments.value.length >= MAX_ATTACH) {
-    flashAttachTip(`最多同时上传 ${MAX_ATTACH} 个文件，请先移除部分附件`)
+  if (attachments.value.length >= engine.MAX_ATTACH) {
+    flashAttachTip(`最多同时上传 ${engine.MAX_ATTACH} 个文件，请先移除部分附件`)
     closeAttachMenu()
     return
   }
@@ -574,73 +168,18 @@ function pickAttach(kind: 'image' | 'doc') {
   closeAttachMenu()
   nextTick(() => attachInput.value?.click())
 }
-
 function onAttachChange(e: Event) {
   handleAttachFiles((e.target as HTMLInputElement).files)
   ;(e.target as HTMLInputElement).value = ''
 }
-
-function handleAttachFiles(list: FileList | null | undefined) {
-  if (!list) return
-  let accepted = 0
-  let dupCount = 0
-  let badFormat = ''
-  let tooBig = ''
-  let blocked = ''
-  for (const f of Array.from(list)) {
-    // 最多同时添加 MAX_ATTACH 个附件（相同或不同格式合计），超出部分给出提示
-    if (attachments.value.length >= MAX_ATTACH) {
-      flashAttachTip(`最多同时上传 ${MAX_ATTACH} 个文件，超出部分未添加`)
-      break
-    }
-    const kind = detectUploadKind(f.name)
-    if (!kind) {
-      badFormat = badFormat ? `${badFormat}、${f.name}` : f.name
-      continue
-    }
-    // 问答附件支持图片（视觉问答）与文档（后端解析文本作答）；
-    // 音视频 / 压缩包在这里就拦下并说明去向，而不是等发送后才吃 400
-    const isZip = f.name.toLowerCase().endsWith('.zip')
-    if (kind === 'audio' || kind === 'video' || isZip) {
-      blocked = blocked ? `${blocked}、${f.name}` : f.name
-      continue
-    }
-    if (f.size > UPLOAD_MAX_MB[kind] * 1024 * 1024) {
-      tooBig = tooBig ? `${tooBig}、${f.name}` : f.name
-      continue
-    }
-    if (attachments.value.some((x) => x.name === f.name && x.size === formatFileSize(f.size))) {
-      dupCount++
-      continue
-    }
-    attachments.value.push({
-      id: 'a' + Date.now() + Math.random().toString(36).slice(2, 5),
-      name: f.name,
-      kind,
-      size: formatFileSize(f.size),
-      preview: kind === 'image' ? URL.createObjectURL(f) : undefined,
-      file: f,
-    })
-    accepted++
-  }
-  if (blocked) flashAttachTip(`智能问答附件仅支持图片与文档（PDF / Word / PPT / 文本）：${blocked}；音视频 / 压缩包请到「课堂纪要」上传后再提问`)
-  else if (badFormat) flashAttachTip(`暂不支持此格式文件：${badFormat}`)
-  else if (tooBig) flashAttachTip(`文件过大：${tooBig}，请压缩后再试`)
-  else if (accepted === 0 && attachments.value.length < MAX_ATTACH) {
-    flashAttachTip(dupCount > 0 ? '所选文件已在附件中' : '暂不支持此格式文件')
+function onDocClick(e: MouseEvent) {
+  if (attachMenuOpen.value && attachMenuRoot.value && !attachMenuRoot.value.contains(e.target as Node)) {
+    attachMenuOpen.value = false
   }
 }
-
-function removeAttachment(id: string) {
-  const idx = attachments.value.findIndex((a) => a.id === id)
-  if (idx >= 0) {
-    const item = attachments.value[idx]
-    if (item?.preview) URL.revokeObjectURL(item.preview)
-    attachments.value.splice(idx, 1)
-  }
+function onDocKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') closeAttachMenu()
 }
-
-// 拖拽添加附件：仅对文件拖入高亮；dragenter/leave 计数避免划过子元素时闪烁
 function onComposerDragEnter(e: DragEvent) {
   if (!e.dataTransfer?.types.includes('Files')) return
   dragDepth++
@@ -660,8 +199,6 @@ function onComposerDrop(e: DragEvent) {
   attachDragover.value = false
   handleAttachFiles(e.dataTransfer?.files)
 }
-
-// 粘贴支持：剪贴板带图片文件时直接转附件（截图 Ctrl+V 即传），纯文本走浏览器默认粘贴
 function onComposerPaste(e: ClipboardEvent) {
   const files = e.clipboardData?.files
   if (files && files.length) {
@@ -670,356 +207,8 @@ function onComposerPaste(e: ClipboardEvent) {
   }
 }
 
-// 附件菜单：点击外部 / Esc 关闭
-function onDocClick(e: MouseEvent) {
-  if (attachMenuOpen.value && attachMenuRoot.value && !attachMenuRoot.value.contains(e.target as Node)) {
-    attachMenuOpen.value = false
-  }
-}
-function onDocKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') closeAttachMenu()
-}
-
-// 附件预览 objectURL 回收（待发送的 + 已随消息展示的）
-function revokeAllAttachPreviews() {
-  for (const a of attachments.value) {
-    if (a.preview) URL.revokeObjectURL(a.preview)
-  }
-  for (const list of Object.values(messageStore)) {
-    for (const m of list) {
-      for (const a of m.attachments ?? []) {
-        if (a.preview) URL.revokeObjectURL(a.preview)
-      }
-    }
-  }
-}
-
-// ---------- 发送 ----------
-/** SSE 流式问答缓冲：后端增量实时写入 text，startStream 以打字速度追赶展示。
- * 缓冲随 AskTask 挂在会话上（askTasks），不再用页面级单例——切会话不打断回答 */
-interface AskBuf {
-  text: string
-  error: string | null
-  /** 审核拦截帧类别（blocked）：命中时气泡展示拦截文案并弹安全提醒 */
-  blocked: string | null
-  record: ApiQaRecord | null
-}
-
-// ---------- 反馈埋点 / 安全提醒 ----------
-/** 安全提醒弹窗（违规拦截 / 政治引导 / 健康禁忌） */
-const safetyNotice = ref<SafetyNotice | null>(null)
-/** 健康档案更新提示（composer 内联 toast，attachTip 同款模式） */
-const healthTip = ref('')
-let healthTipTimer: number | null = null
-function showHealthTip() {
-  healthTip.value = '已记录你的健康禁忌，涉及相关建议时会先做安全核查'
-  if (healthTipTimer) window.clearTimeout(healthTipTimer)
-  healthTipTimer = window.setTimeout(() => { healthTip.value = '' }, 3200)
-}
-/** 最近一条完整展示的回答：下次发送 / 离开页面时上报停留时长（≥5s 才算有效浏览） */
-const lastAnswer = ref<{ qaId: number; shownAt: number } | null>(null)
-function reportDwell() {
-  const la = lastAnswer.value
-  lastAnswer.value = null
-  if (!la) return
-  const secs = Math.round((Date.now() - la.shownAt) / 1000)
-  if (secs < 5) return
-  void qaApi.feedback(la.qaId, 'dwell', String(secs)).catch(() => {})
-}
-/** 页面关闭 / 刷新时的停留上报：fetch keepalive 保证请求发出 */
-function reportDwellKeepalive() {
-  const la = lastAnswer.value
-  lastAnswer.value = null
-  if (!la) return
-  const secs = Math.round((Date.now() - la.shownAt) / 1000)
-  if (secs < 5) return
-  void fetch(`${BASE}/qa/${la.qaId}/feedback/`, {
-    method: 'POST',
-    keepalive: true,
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-    body: JSON.stringify({ action: 'dwell', value: String(secs) }),
-  }).catch(() => {})
-}
-
-function send() {
-  const text = input.value.trim()
-  if ((!text && !attachments.value.length) || isTyping.value || isStreaming.value) return
-  reportDwell() // 上一条回答的停留时长在新提问前结算
-  // 没有选中对话时自动新建一条再发送（不必先点「新增对话」）
-  if (!activeSessionId.value) createSession()
-
-  // 引用的消息随提问一并发送（正文内联引用块；标题仍取本人原文）
-  const full = withQuote(text)
-  messagesFor(activeSessionId.value).push({
-    id: 'u' + Date.now(),
-    role: 'user',
-    content: full,
-    attachments: attachments.value.length ? (attachments.value.map((a) => ({ ...a })) as ChatAttachment[]) : undefined,
-    time: now(),
-  })
-  // 首条提问自动作为会话标题（手动重命名过的不覆盖），刷新后恢复列表时也好辨认
-  const cur = qaSessions.value.find((x) => x.id === activeSessionId.value)
-  if (cur && cur.title === '新的对话') cur.title = text.slice(0, 18)
-  // 附件随提问走 multipart 上传：图片 → 视觉问答，文档 → 后端解析文本作答
-  const fileOf = (a: AttachItem) => (a.file instanceof File ? a.file : null)
-  const imgFiles = attachments.value.filter((a) => a.kind === 'image').map(fileOf).filter((f): f is File => !!f)
-  const docFiles = attachments.value.filter((a) => a.kind !== 'image').map(fileOf).filter((f): f is File => !!f)
-  // 附件随消息发出（预览地址由消息继续持有展示），输入区清空
-  attachments.value = []
-  input.value = ''
-  scrollToBottom()
-  askQuestion(full, imgFiles, docFiles)
-}
-
-/** 提问：阶段动画进行的同时发起 SSE 流式请求，增量先落缓冲，动画结束后边收边显。
- * 任务按会话登记（askTasks）：切换对话不打断，回答在原会话照常走完 */
-function askQuestion(text: string, images?: File[], docs?: File[]) {
-  const sid = activeSessionId.value || ''
-  // 纯数字会话 id = 纪要 id：条目缺失时先补再提问，否则课内提问会掉进自由对话
-  if (sid && /^\d+$/.test(sid)) ensureNoteSession(sid)
-  // 任务本身建成 reactive：askTasks 存的是代理，raw 对象的属性变更不会触发
-  // isTyping/isStreaming 等 computed，且 get() 取回的对象必须与闭包里的 t 同一（身份判定删任务）
-  const t = reactive({
-    sid,
-    phase: 'typing',
-    buf: { text: '', error: null, blocked: null, record: null },
-    promise: null,
-    abort: new AbortController(),
-    msg: null,
-    stage: null,
-    stageTimers: [],
-    streamLaunch: null,
-    stageCycle: null,
-    backendStage: false, // 阶段先走本地轮换，收到后端 status 帧再接管
-    refineRound: 0,
-    trace: [],
-    reveal: 0,
-    lastMoveAt: Date.now(),
-    timer: null,
-  }) as AskTask
-  askTasks.set(sid, t)
-  runStages(t)
-  if (isGuest.value) return // 游客态：startStream 走本地演示回答
-  // 会话标识随提问入库（session_ref）：刷新后按会话拉回历史
-  t.promise = streamAsk(activeSession.value?.noteId ?? null, text, t.buf, sid || undefined,
-      (stage, round) => onTaskStatus(t, stage, round), images, docs, t.abort.signal,
-      (data) => onTaskTrace(t, data))
-    .then((record) => {
-      t.buf.record = record
-      return record
-    })
-    .catch((err: unknown): ApiQaRecord | null => {
-      // 主动停止（AbortError）时气泡已在 stopGenerating 收尾，这里只兜网络错误
-      if ((err as Error)?.name !== 'AbortError' && !t.buf.error) t.buf.error = '网络异常，请稍后再试'
-      return null
-    })
-}
-
-function startStream(t: AskTask) {
-  t.phase = 'streaming'
-  t.stage = t.stage || 'composing'
-  if (!t.backendStage) startStageCycle(t) // 后端 status 帧已接管时不做本地假轮换
-  const msg: ChatMessage = reactive({
-    id: 'a' + Date.now(),
-    role: 'assistant',
-    content: '',
-    time: now(),
-  })
-  t.msg = msg
-  if (t.trace.length) msg.trace = t.trace // 检索轨迹先于首字到达时补挂到气泡
-  messagesFor(t.sid).push(msg)
-  if (t.sid === activeSessionId.value) scrollToBottom()
-
-  const pending = t.promise
-  const buf = t.buf
-
-  // 游客 / 请求未发出：本地演示回答按原逐字节奏输出
-  if (!pending || !buf) {
-    const reply = buildReply()
-    msg.citations = reply.citations
-    let i = 0
-    t.timer = window.setInterval(() => {
-      i += 2 + Math.floor(Math.random() * 3)
-      msg.content = reply.content.slice(0, i)
-      if (i >= reply.content.length) {
-        if (t.timer !== null) { window.clearInterval(t.timer); t.timer = null }
-        t.stage = null
-        stopTaskCycle(t)
-        if (askTasks.get(t.sid) === t) askTasks.delete(t.sid)
-      }
-    }, 30)
-    return
-  }
-
-  // 真流式：展示进度追赶 SSE 缓冲；流结束后落引用 / 追问 / 点赞态
-  let settled = false
-  // resolve / reject 都算收尾：断流时 askQuestion 的 catch 已写入 buf.error；
-  // 若只监听 then，流中途异常会让 settled 永不成立 → 停止按钮永久卡住无法继续提问
-  void pending.finally(() => {
-    settled = true
-  })
-  t.timer = window.setInterval(() => {
-    if (buf.text.length < t.reveal) {
-      // agent 修正轮：后端 replace 清空缓冲重写。播放位必须同步回退，否则旧草稿
-      // 冻结在屏上、新答案永远追不上，看起来就是「答完却卡住」
-      t.reveal = buf.text.length
-      msg.content = buf.text.slice(0, t.reveal)
-      t.lastMoveAt = Date.now()
-    }
-    if (t.reveal < buf.text.length) {
-      t.reveal = Math.min(buf.text.length, t.reveal + 2 + Math.floor(Math.random() * 3))
-      msg.content = buf.text.slice(0, t.reveal)
-      t.lastMoveAt = Date.now()
-      if (t.sid === activeSessionId.value) scrollToBottom()
-      return
-    }
-    if (!settled) {
-      // 流迟迟不结束（连接黑洞 / 服务端无响应）：90 秒无任何增长按超时收尾
-      if (Date.now() - t.lastMoveAt < 90_000) return
-      buf.error = buf.error || '回答超时，请检查网络后重试'
-      settled = true
-    }
-    try {
-      clearTaskTimers(t)
-      t.stage = null
-      if (buf.error) {
-        msg.content = `回答生成失败：${buf.error}`
-      } else {
-        // 审核拦截帧：无问答记录，气泡展示拦截文案并弹安全提醒
-        if (buf.blocked) safetyNotice.value = { kind: 'blocked', text: buf.text }
-        const r = buf.record
-        if (r) {
-          msg.citations = toCitations(r.references, r.note_title)
-          msg.qaId = r.id
-          // 问答内 AI 生成的文件：回答附下载卡片（千问/豆包式）
-          if (r.file) msg.file = r.file
-          // 后端校验后的权威全文：覆盖流式期间可能叠重的中间文本（agent 多轮修正等）
-          if (r.answer) msg.content = r.answer
-          if (r.followups?.length) msg.followups = r.followups
-          // 政治引导 / 健康禁忌拦截：回答带审核标记，弹对应安全提醒
-          if (r.moderation === 'political' || r.moderation === 'health_block') {
-            safetyNotice.value = { kind: r.moderation, text: r.answer }
-          }
-          // 本次提问更新了健康档案：内联提示确认
-          if (r.profile_updated) showHealthTip()
-          // 停留时长计时起点：下次发送 / 离开页面上报
-          lastAnswer.value = { qaId: r.id, shownAt: Date.now() }
-        }
-      }
-    } finally {
-      // 无论收尾过程是否抛错都必须移除任务，否则发送键永远停留在停止态
-      if (askTasks.get(t.sid) === t) askTasks.delete(t.sid)
-      if (t.sid === activeSessionId.value) scrollToBottom()
-    }
-  }, 30)
-}
-
-function regenerate(msg: ChatMessage) {
-  if (isStreaming.value || isTyping.value || !activeSessionId.value) return
-  const list = messagesFor(activeSessionId.value)
-  const idx = list.indexOf(msg)
-  const question = [...list.slice(0, idx)].reverse().find((m) => m.role === 'user')?.content ?? ''
-  // 重新提问埋点：对上一条回答上报 reask（驱动片段降权与知识库缺口）
-  if (msg.qaId) void qaApi.feedback(msg.qaId, 'reask', question.slice(0, 200)).catch(() => {})
-  reportDwell()
-  list.splice(idx, 1)
-  askQuestion(question) // 重新提问（后端生成一条新记录）
-}
-
-// ---------- 消息操作：复制 / 引用 / 回滚 ----------
-// 复制兜底：部署站是 http，navigator.clipboard 只在安全上下文存在，
-// 必须降级 execCommand，否则线上点击复制毫无反应
-async function copyText(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch { /* 非安全上下文或权限拒绝，走降级 */ }
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none'
-    document.body.appendChild(ta)
-    ta.focus()
-    ta.select()
-    const ok = document.execCommand('copy')
-    ta.remove()
-    return ok
-  } catch {
-    return false
-  }
-}
-
-const actionTip = ref('')
-let actionTipTimer: number | undefined
-function flashActionTip(text: string) {
-  actionTip.value = text
-  if (actionTipTimer) window.clearTimeout(actionTipTimer)
-  actionTipTimer = window.setTimeout(() => (actionTip.value = ''), 2400)
-}
-
-async function copyMessage(msg: ChatMessage) {
-  const ok = await copyText(msg.content)
-  flashActionTip(ok ? '已复制到剪贴板' : '复制失败，请手动选择文本复制')
-  // 复制埋点：视为有用信号，驱动片段加权
-  if (ok && msg.qaId) void qaApi.feedback(msg.qaId, 'copy').catch(() => {})
-}
-
-// 引用消息：composer 上方出现引用条，摘录随下一次提问一并发给后端
-const quoteMsg = ref<ChatMessage | null>(null)
-function quoteFor(msg: ChatMessage) {
-  quoteMsg.value = msg
-  nextTick(() => composerInput.value?.focus())
-}
-// 发送时把引用摘录拼进提问正文（会话标题仍取本人原文，不带引用块）
-function withQuote(text: string) {
-  const q = quoteMsg.value
-  quoteMsg.value = null
-  if (!q) return text
-  const excerpt = q.content.replace(/\s+/g, ' ').trim().slice(0, 120)
-  const who = q.role === 'user' ? '我' : 'AI'
-  return `（引用${who}此前的消息：「${excerpt}」）\n${text}`
-}
-
-// 回滚到某条提问：删除该问答及其后的全部记录（服务端 + 本地），
-// 原问题填回输入框可改后重发（Claude 式 rewind）
-const rollbackTarget = ref<{ msg: ChatMessage; idx: number; count: number; recordId?: number } | null>(null)
-const rollbackBusy = ref(false)
-const rollbackError = ref('')
-function askRollback(msg: ChatMessage) {
-  if (isStreaming.value || isTyping.value || !activeSessionId.value) return
-  const list = messagesFor(activeSessionId.value)
-  const idx = list.indexOf(msg)
-  if (idx < 0) return
-  rollbackTarget.value = {
-    msg, idx,
-    count: list.length - idx,
-    recordId: list.slice(idx + 1).find((m) => m.role === 'assistant' && m.qaId)?.qaId,
-  }
-  rollbackBusy.value = false
-  rollbackError.value = ''
-}
-async function confirmRollback() {
-  const t = rollbackTarget.value
-  if (!t || rollbackBusy.value || !activeSessionId.value) return
-  rollbackBusy.value = true
-  rollbackError.value = ''
-  try {
-    if (!isGuest.value && t.recordId) await qaApi.rollback(activeSessionId.value, t.recordId)
-    messagesFor(activeSessionId.value).splice(t.idx)
-    input.value = t.msg.content
-    quoteMsg.value = null
-    rollbackTarget.value = null
-    nextTick(() => composerInput.value?.focus())
-  } catch (e) {
-    rollbackError.value = e instanceof Error ? e.message : '回滚失败，请稍后再试'
-  } finally {
-    rollbackBusy.value = false
-  }
-}
-
-// ---------- 语音输入（Web Speech API，需 HTTPS） ----------
+// ---------- 语音输入（页面私有实例；悬浮球有自己的实例） ----------
+const composerInput = ref<HTMLTextAreaElement | null>(null)
 const listening = ref(false)
 const voiceTip = ref('')
 let voiceTipTimer: number | null = null
@@ -1060,21 +249,59 @@ function toggleVoice() {
   listening.value = true
 }
 
-// ---------- 引用面板 ----------
-const openCitations = reactive<Record<string, boolean>>({})
-function toggleCitation(id: string) {
-  openCitations[id] = !openCitations[id]
+// ---------- 发送（组装本表面 composer 状态后委托引擎） ----------
+const input = ref('')
+function send() {
+  const text = input.value.trim()
+  if ((!text && !attachments.value.length) || isTyping.value || isStreaming.value) return
+  engine.reportDwell()
+  if (!activeSessionId.value) createSession()
+  const full = engine.withQuote(text)
+  const imgFiles = attachments.value.filter((a) => a.kind === 'image').map((a) => a.file).filter((f): f is File => !!f)
+  const docFiles = attachments.value.filter((a) => a.kind !== 'image').map((a) => a.file).filter((f): f is File => !!f)
+  const echo = attachments.value.map((a) => ({ id: a.id, name: a.name, kind: a.kind, size: a.size, preview: a.preview })) as ChatAttachment[]
+  attachments.value = []
+  input.value = ''
+  scrollToBottom()
+  engine.askQuestion(activeSessionId.value || '', activeSession.value?.noteId ?? null, full, echo, imgFiles, docFiles)
 }
 
-// AI 思考轨迹面板：默认展开（undefined 视为展开），用户可收起
-const openTraces = reactive<Record<string, boolean | undefined>>({})
-function toggleTrace(id: string) {
-  openTraces[id] = openTraces[id] === false ? undefined : false
+function suggestionClick(q: string) {
+  input.value = q
+  send()
 }
 
-// 问答内 AI 生成文件下载（千问/豆包式下载卡片）
+function withQuoteLocal(text: string) {
+  return engine.withQuote(text)
+}
+void withQuoteLocal
+
+// 停止当前生成
+function stopGenerating() {
+  stopActiveTask()
+}
+
+// 引用消息：composer 上方引用条聚焦
+function focusComposer() {
+  nextTick(() => composerInput.value?.focus())
+}
+watch(quoteMsg, (q) => {
+  if (q) focusComposer()
+})
+
+// 健康提示（composer 内联 toast；数据来自引擎）
+let healthTipTimer: number | null = null
+watch(healthTip, (v) => {
+  if (healthTipTimer) window.clearTimeout(healthTipTimer)
+  if (v) healthTipTimer = window.setTimeout(() => { engine.healthTip.value = '' }, 3200)
+})
+
+// 文件下载（页面内卡片）
 const fileDownloading = reactive<Record<string, boolean>>({})
-async function downloadMsgFile(msg: ChatMessage) {
+function clearQuote() {
+  quoteMsg.value = null
+}
+async function downloadMsgFileLocal(msg: ChatMessage) {
   if (!msg.file || fileDownloading[msg.id]) return
   fileDownloading[msg.id] = true
   try {
@@ -1086,143 +313,56 @@ async function downloadMsgFile(msg: ChatMessage) {
     fileDownloading[msg.id] = false
   }
 }
+const isFileDownloading = (id: string) => !!fileDownloading[id]
 
-function segLevel(score: number) {
-  return Math.min(10, Math.max(1, Math.round(score * 10)))
+// 引用面板开合（页面私有 UI 状态）
+const openCitations = reactive<Record<string, boolean>>({})
+function toggleCitation(id: string) {
+  openCitations[id] = !openCitations[id]
 }
-function citeIcon(c: Citation) {
-  if (c.kind === 'audio') return 'headphones'
-  if (c.kind === 'external') return 'globe'
-  if (c.kind === 'kb' || c.kind === 'doc') return 'file'
-  return 'image'
-}
-function citeMarkText(c: Citation) {
-  if (c.kind === 'audio') return `录音 ${c.mark}`
-  if (c.kind === 'external') return '外部来源'
-  return c.mark
+const openTraces = reactive<Record<string, boolean | undefined>>({})
+function toggleTrace(id: string) {
+  openTraces[id] = openTraces[id] === false ? undefined : false
 }
 
-// ---------- 建议 ----------
-// 通用推荐：无纪要账号 / 游客态 / 接口失败时使用——全部不依赖课堂资料，走联网通用问答。
-// 覆盖文/理/生活多方向的大池子，每个新对话随机抽 4 条，避免推荐千篇一律
-const GENERAL_SUGGESTIONS = [
-  '用通俗的话解释什么是机器学习', '帮我制定高数期末复习计划', '英语四级作文有哪些万能句型？', '什么是毕达哥拉斯定理？',
-  '光合作用和呼吸作用有什么区别？', '中国近代史从哪一年开始算？', '怎么快速背下圆周率前 30 位？', '篮球比赛里的挡拆是什么战术？',
-  '编写简历时最容易被忽略的细节？', '咖啡为什么能让人保持清醒？', '量子纠缠用生活例子怎么理解？', '怎么高效准备一场课堂展示？',
-]
-const NOTE_QUESTION_TEMPLATES = [
-  (t: string) => `「${t}」的重点是什么？`,
-  () => '这节课布置了什么作业？',
-  () => '把老师强调的考点整理一下',
-  () => '老师课上回答过哪些问题？',
-  (t: string) => `用大白话讲讲「${t}」讲了什么`,
-  () => '帮我出 5 道这节课的自测题',
-  () => '这节课有哪些容易混淆的概念？',
-  () => '把老师画的重点串成复习清单',
-]
-const hasNotes = computed(() => doneNotes.value.length > 0)
-// 个性化追问：登录后由后端按「近期提问」生成候选池（后端未配模型 key 时为规则版），失败静默回退通用推荐
-const personalized = ref<string[] | null>(null)
-const suggestions = computed(() => {
-  const t = activeNote.value?.title
-  if (t) return NOTE_QUESTION_TEMPLATES.map((f) => f(t))
-  if (!hasNotes.value) return GENERAL_SUGGESTIONS
-  return personalized.value ?? GENERAL_SUGGESTIONS
-})
-// 每个新对话随机展示 4 条：进入空态 / 候选池变化时重新抽样（洗牌取前 4）
-const sugShown = ref<string[]>([])
-function resampleSuggestions() {
-  const arr = [...suggestions.value]
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const t = arr[i] ?? ''
-    arr[i] = arr[j] ?? ''
-    arr[j] = t
-  }
-  sugShown.value = arr.slice(0, 4)
-}
-const shownSuggestions = computed(() => (sugShown.value.length ? sugShown.value : suggestions.value.slice(0, 4)))
-watch(suggestions, () => { if (!activeMessages.value.length) resampleSuggestions() })
-watch(() => activeMessages.value.length === 0, (isEmpty) => { if (isEmpty) resampleSuggestions() })
-resampleSuggestions()
-
-function suggestionClick(q: string) {
-  input.value = q
-  send()
+// 消息操作回滚弹窗 UI（数据在引擎）
+function cancelRollback() {
+  engine.rollbackTarget.value = null
 }
 
-function now() {
-  const d = new Date()
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
-// 初始对话：支持 /qa?note=id 直达；纪要异步加载完成后补齐会话列表再选中
+// ---------- 初始化（引擎单例初始化只跑一次） ----------
 onMounted(async () => {
+  engine.injectRouter(route, router)
   document.addEventListener('click', onDocClick)
   document.addEventListener('keydown', onDocKey)
-  window.addEventListener('pagehide', reportDwellKeepalive)
-  await ensureNotesLoaded()
-  // 拉取个性化追问建议（游客态跳过；失败静默保留兜底文案）
-  if (!isGuest.value) {
-    qaApi.suggestions()
-      .then((d) => {
-        if (Array.isArray(d.suggestions) && d.suggestions.length) personalized.value = d.suggestions
-      })
-      .catch(() => {})
-  }
-  // 恢复本地持久化的自由对话会话（课内会话条目来自后端对话目录，不落盘）
-  const restored = loadFreeSessions()
-  if (restored.length) qaSessions.value = [...restored, ...qaSessions.value]
-  // 课内对话只补「真的发生过问答」的纪要（后端 question_count>0），生成新纪要不再自动多一条对话
-  await syncNoteSessions()
+  window.addEventListener('pagehide', engine.reportDwellKeepalive)
+  await engine.initEngine()
   const q = route.query.note
   const id = typeof q === 'string' ? q : ''
-  // 工作台「智能问答」直达：条目还没有也必须先补上，否则该提问会掉进自由对话
-  if (id) ensureNoteSession(id)
-  const savedActive = localStorage.getItem(`zy_qa_active:${uidKey()}`) || ''
-  const exists = qaSessions.value.some((s) => s.id === id)
-  activeSessionId.value = exists
-    ? id
-    : (qaSessions.value.some((x) => x.id === savedActive) ? savedActive : (qaSessions.value[0]?.id ?? ''))
-  if (activeSessionId.value) void loadHistory(activeSessionId.value)
-  nextTick(() => scrollToBottom(true))
+  if (id) void engine.openNoteSession(id)
+  void scrollToBottom(true)
 })
 
-// keep-alive 重复激活（组件已挂载时从工作台点「智能问答」直达）：处理 ?note= 切会话。
-// 注意 onActivated 首次挂载也会触发且不等 onMounted 的 await——必须先等纪要加载完，
-// 否则条目会在 classNotes 为空时创建、标题冻结成兜底文案
 onActivated(async () => {
   const q = route.query.note
   const id = typeof q === 'string' ? q : ''
   if (!id || !/^\d+$/.test(id)) return
-  await ensureNotesLoaded()
-  ensureNoteSession(id)
-  if (activeSessionId.value === id) return
-  activeSessionId.value = id
-  messagesFor(id)
-  void loadHistory(id)
-  nextTick(() => scrollToBottom(true))
+  await engine.openNoteSession(id)
 })
 
 onBeforeUnmount(() => {
-  for (const t of askTasks.values()) {
-    clearTaskTimers(t)
-    t.abort.abort() // 组件销毁（登出等）：后台回答随之终止，后端断流兜底保留部分回答
-  }
-  askTasks.clear()
-  if (flashTimer) window.clearTimeout(flashTimer)
-  if (attachTipTimer) window.clearTimeout(attachTipTimer)
-  if (healthTipTimer) window.clearTimeout(healthTipTimer)
   document.removeEventListener('click', onDocClick)
   document.removeEventListener('keydown', onDocKey)
-  window.removeEventListener('pagehide', reportDwellKeepalive)
-  revokeAllAttachPreviews()
+  window.removeEventListener('pagehide', engine.reportDwellKeepalive)
 })
 
-// keep-alive 切走时结算停留时长（组件不销毁，onBeforeUnmount 不触发）
 onDeactivated(() => {
-  reportDwell()
+  engine.reportDwell()
 })
+
+// 演示回答（游客态模板仍引用）
+const demo = demoReply
+void demo
 </script>
 
 <template>
@@ -1544,12 +684,12 @@ onDeactivated(() => {
               <AppIcon name="quote" :size="12" />
               <span class="quote-who">{{ quoteMsg.role === 'user' ? '引用我的提问' : '引用 AI 回答' }}</span>
               <span class="quote-text ellipsis">{{ quoteMsg.content }}</span>
-              <button class="quote-x" aria-label="取消引用" @click="quoteMsg = null"><AppIcon name="x" :size="12" /></button>
+              <button class="quote-x" aria-label="取消引用" @click="clearQuote()"><AppIcon name="x" :size="12" /></button>
             </div>
             <div v-if="attachments.length" class="attach-list">
               <div v-for="a in attachments" :key="a.id" class="attach-chip">
                 <img v-if="a.preview" :src="a.preview" class="ac-thumb" alt="图片附件预览" />
-                <span v-else class="ac-badge" :class="UPLOAD_KIND_META[a.kind].tint"><AppIcon :name="UPLOAD_KIND_META[a.kind].icon" :size="12" /></span>
+                <span v-else class="ac-badge" :class="UPLOAD_KIND_META[a.kind as UploadKind].tint"><AppIcon :name="UPLOAD_KIND_META[a.kind as UploadKind].icon" :size="12" /></span>
                 <span class="ac-name ellipsis" :title="a.name">{{ a.name }}</span>
                 <span class="ac-size">{{ a.size }}</span>
                 <button class="ac-x" :aria-label="'移除附件 ' + a.name" @click="removeAttachment(a.id)"><AppIcon name="x" :size="12" /></button>

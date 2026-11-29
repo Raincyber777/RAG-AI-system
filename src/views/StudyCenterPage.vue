@@ -257,7 +257,9 @@ const myNotes = ref<ApiNote[]>([])
 const planNoteId = ref<number | null>(null)
 
 // ---------- 生成计划（起止日期 + 时长 + 可中断 + 刷新保现场） ----------
-const planRange = ref<[string, string] | null>(null)
+const planStart = ref('')
+const planEnd = ref('')
+const planCourseFilter = ref('')
 const planHours = ref(1)
 const planMinutes = ref(30)
 const plans = ref<ApiStudyPlan[]>([])
@@ -269,16 +271,19 @@ let planTimer: number | null = null
 
 const planMinutesPerDay = computed(() => planHours.value * 60 + planMinutes.value)
 const planSpanDays = computed(() => {
-  if (!planRange.value?.[0] || !planRange.value?.[1]) return 0
-  const s = new Date(planRange.value[0]).getTime()
-  const e = new Date(planRange.value[1]).getTime()
+  if (!planStart.value || !planEnd.value) return 0
+  const s = new Date(planStart.value).getTime()
+  const e = new Date(planEnd.value).getTime()
   return Number.isNaN(s) || Number.isNaN(e) ? 0 : Math.floor((e - s) / 86400000) + 1
 })
+const courseOptions = computed(() => [...new Set(myNotes.value.map((n) => n.course))])
+const themeOptions = computed(() => myNotes.value.filter((n) => !planCourseFilter.value || n.course === planCourseFilter.value))
 
 // 刷新保现场：表单与生成态持久化
 function persistPlanForm() {
   localStorage.setItem('plan-form', JSON.stringify({
-    noteId: planNoteId.value, range: planRange.value,
+    noteId: planNoteId.value, course: planCourseFilter.value,
+    start: planStart.value, end: planEnd.value,
     hours: planHours.value, minutes: planMinutes.value,
   }))
 }
@@ -286,10 +291,12 @@ function persistPlanForm() {
 function restorePlanForm() {
   try {
     const form = JSON.parse(localStorage.getItem('plan-form') || 'null') as
-      { noteId?: number; range?: [string, string]; hours?: number; minutes?: number } | null
+      { noteId?: number; course?: string; start?: string; end?: string; hours?: number; minutes?: number } | null
     if (!form) return
     if (form.noteId) planNoteId.value = form.noteId
-    if (form.range?.[0] && form.range?.[1]) planRange.value = [form.range[0], form.range[1]]
+    if (form.course) planCourseFilter.value = form.course
+    if (form.start) planStart.value = form.start
+    if (form.end) planEnd.value = form.end
     if (typeof form.hours === 'number') planHours.value = form.hours
     if (typeof form.minutes === 'number') planMinutes.value = form.minutes
   } catch {
@@ -315,7 +322,7 @@ function stopPlanSpin() {
 
 function validatePlanForm(): string {
   if (!planNoteId.value) return '请先选择素材纪要（只能选择已成功生成的纪要）'
-  if (!planRange.value?.[0] || !planRange.value?.[1]) return '请选择计划的开始与结束日期'
+  if (!planStart.value || !planEnd.value) return '请选择计划的开始与结束日期'
   if (planSpanDays.value < 1) return '结束日期不能早于开始日期'
   if (planSpanDays.value > 366) return '计划时间范围最长 366 天'
   if (planMinutesPerDay.value <= 0) return '每天时长不能为 0'
@@ -338,8 +345,8 @@ async function generatePlan() {
   try {
     const plan = await studyApi.generatePlan({
       noteId: planNoteId.value!,
-      startDate: planRange.value![0],
-      endDate: planRange.value![1],
+      startDate: planStart.value,
+      endDate: planEnd.value,
       minutesPerDay: planMinutesPerDay.value,
     }, abort.signal)
     plans.value = [plan, ...plans.value]
@@ -411,7 +418,7 @@ function stopResume() {
   generating.value = false
 }
 
-watch([planNoteId, planRange, planHours, planMinutes], persistPlanForm)
+watch([planNoteId, planCourseFilter, planStart, planEnd, planHours, planMinutes], persistPlanForm)
 
 // ---------- 学习计划库（我的纪要页面同款交互：列表 + 详情） ----------
 const selectedPlan = ref<ApiStudyPlan | null>(null)
@@ -692,21 +699,20 @@ onBeforeUnmount(() => {
           选一份已生成的纪要做素材，定好时间范围和每天投入，AI 会查你的课表和错题本后均匀排布整个时间范围。
         </p>
 
-        <div class="field-label">素材纪要（必选，只能选择已成功生成的纪要）</div>
-        <el-select v-model="planNoteId" filterable placeholder="选择纪要" style="width: 100%">
-          <el-option v-for="n in myNotes" :key="n.id" :value="n.id" :label="`${n.course} · ${n.title}`" />
+        <div class="field-label">所属课程（筛选）</div>
+        <el-select v-model="planCourseFilter" clearable filterable placeholder="全部课程" style="width: 100%">
+          <el-option v-for="c in courseOptions" :key="c" :value="c" :label="c" />
         </el-select>
 
-        <div class="field-label mt-sm">时间范围</div>
-        <el-date-picker
-          v-model="planRange"
-          type="daterange"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          value-format="YYYY-MM-DD"
-          style="width: 100%"
-        />
+        <div class="field-label mt-sm">课堂主题（选择纪要）</div>
+        <el-select v-model="planNoteId" filterable placeholder="选择纪要" style="width: 100%">
+          <el-option v-for="n in themeOptions" :key="n.id" :value="n.id" :label="n.title" />
+        </el-select>
+
+        <div class="field-label mt-sm">开始日期</div>
+        <el-date-picker v-model="planStart" type="date" value-format="YYYY-MM-DD" placeholder="开始日期" style="width: 100%" />
+        <div class="field-label mt-sm">结束日期</div>
+        <el-date-picker v-model="planEnd" type="date" value-format="YYYY-MM-DD" placeholder="结束日期" style="width: 100%" />
         <p v-if="planSpanDays > 0" class="field-tip">共 {{ planSpanDays }} 天，AI 会把学习内容均匀分布到每个阶段（长跨度自动按周分阶段）。</p>
 
         <div class="field-label mt-sm">每天学习时长（最多 24 小时）</div>

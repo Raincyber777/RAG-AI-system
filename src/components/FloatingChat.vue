@@ -1,30 +1,33 @@
 <script setup lang="ts">
 /**
- * 悬浮球快问：任意页面（除问答页本身）唤起轻量对话面板。
- * - 球体可自由拖拽；松手时贴近边缘自动收纳——只露出 1/4 球身，点击仍可展开
- * - 位置持久化（localStorage）；区分「点击」与「拖拽」（位移 > 6px 算拖拽）
- * - 走自由对话链路（note=null，服务端跨纪要 user_kb 召回照常生效），流式输出 + 思考轨迹
+ * 悬浮球快问 v2：完整智能问答装进悬浮球（与问答页共用 store/qaChat 引擎）。
+ * - 会话管理：新增 / 切换 / 重命名 / 删除 / 置顶，与问答页实时同步（同一份状态）
+ * - 消息区：与问答页同一 activeMessages（流式 / 引用 / 思考轨迹 / 文件卡片全同步）
+ * - Composer：附件（图片/文档，拖拽+粘贴）、语音输入、引用条、停止生成
+ * - 球体可拖拽，贴边自动收纳（1/4 隐藏）；位置与展开状态持久化，刷新 / 切页不重置
+ * - 配色走中性墨色系（去 AI 渐变风）
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
-import { streamAsk, type ApiQaRecord } from '@/api'
-
-const BALL = 52          // 球径
-const EDGE_GAP = 8       // 拖拽时离视口边缘的最小间距
-const SNAP_HIDE = BALL * 0.25   // 收纳时藏进边缘的部分（球体的 1/4 隐藏，露 3/4）
-const SNAP_ZONE = 64     // 距边缘多近算「贴近边缘」
+import * as engine from '@/store/qaChat'
+import type { ChatMessage } from '@/mock/data'
+import { UPLOAD_ACCEPT } from '@/utils/uploadFormats'
 
 const route = useRoute()
 const open = ref(false)
-const input = ref('')
-const streaming = ref(false)
-const trace = ref<string[]>([])
 const listRef = ref<HTMLElement | null>(null)
 const ballRef = ref<HTMLElement | null>(null)
 
-// 位置与收纳状态：snap = '' | 'left' | 'right' | 'top' | 'bottom'
-const pos = reactive({ x: -1, y: -1 })   // -1 = 未初始化（用默认右下角）
+// 抽屉：会话列表（与问答页同一份 sessionGroups）
+const drawerOpen = ref(false)
+
+// 位置与收纳（拖拽 + 贴边 1/4 隐藏）
+const BALL = 52
+const EDGE_GAP = 8
+const SNAP_HIDE = BALL * 0.25
+const SNAP_ZONE = 64
+const pos = reactive({ x: -1, y: -1 })
 const snap = ref('')
 const snapping = ref(false)
 let dragging = false
@@ -38,6 +41,7 @@ const restored = (() => {
     return null
   }
 })()
+const openPersisted = localStorage.getItem('fc-open') === '1'
 
 function ensurePos() {
   const vw = window.innerWidth
@@ -52,30 +56,32 @@ function ensurePos() {
 }
 
 onMounted(() => {
+  engine.injectRouter(route, routerProxy())
   ensurePos()
+  open.value = openPersisted
+  if (open.value) engine.initEngine()
   window.addEventListener('resize', onResize)
 })
 
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', onResize)
-  abort?.abort()
-})
+const _router = useRouter()
+function routerProxy() {
+  return _router
+}
+
+function onResize() {
+  snap.value = ''
+  ensurePos()
+}
 
 function persist() {
   localStorage.setItem('fc-pos', JSON.stringify({ x: Math.round(pos.x), y: Math.round(pos.y), snap: snap.value }))
 }
 
-function onResize() {
-  snap.value = '' // 视口变化后取消收纳，位置由 clamp 校正
-  ensurePos()
-}
-
-// 拖拽（Pointer Events，兼容触屏）
 function onPointerDown(e: PointerEvent) {
   snapping.value = false
   dragging = true
   moved = false
-  e.preventDefault() // 阻止原生文字选择/拖拽接管指针
+  e.preventDefault()
   document.body.classList.add('fc-dragging')
   ensurePos()
   offset = { x: e.clientX - pos.x, y: e.clientY - pos.y }
@@ -100,7 +106,7 @@ function onPointerUp(e: PointerEvent) {
   document.body.classList.remove('fc-dragging')
   ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
   if (!moved) {
-    toggle() // 没怎么动 → 当作点击
+    toggle()
     return
   }
   ensurePos()
@@ -108,21 +114,24 @@ function onPointerUp(e: PointerEvent) {
   const vh = window.innerHeight
   const cx = pos.x + BALL / 2
   const cy = pos.y + BALL / 2
-  // 贴边收纳：中心距边 < SNAP_ZONE 时藏起 3/4，只露 1/4
   if (cx < SNAP_ZONE) snap.value = 'left'
   else if (cx > vw - SNAP_ZONE) snap.value = 'right'
   else if (cy < SNAP_ZONE) snap.value = 'top'
   else if (cy > vh - SNAP_ZONE) snap.value = 'bottom'
   else snap.value = ''
+  if (snap.value && open.value) open.value = false
   if (snap.value) {
-    open.value = false
     snapping.value = true
     window.setTimeout(() => { snapping.value = false }, 550)
   }
   persist()
 }
 
-// 展开时球体回到完全可见（并靠回最近边缘留出间距），面板贴着球
+function onPointerCancel() {
+  dragging = false
+  document.body.classList.remove('fc-dragging')
+}
+
 const ballStyle = computed(() => {
   ensurePos()
   let { x, y } = pos
@@ -142,16 +151,16 @@ const ballStyle = computed(() => {
   return { left: `${x}px`, top: `${y}px` }
 })
 
+// 面板尺寸与钳位：任意位置展开都完整可见
+const PANEL_W = 420
 const panelStyle = computed(() => {
   ensurePos()
   const vw = window.innerWidth
   const vh = window.innerHeight
-  const ph = Math.min(540, vh - 24)   // 面板高度自适应小屏，保证完整显示
+  const ph = Math.min(640, vh - 24)
   const onRight = pos.x + BALL / 2 > vw / 2
-  // 横向：面板贴着球的远侧，再钳进视口
-  let left = onRight ? pos.x - 380 - 14 : pos.x + BALL + 14
-  left = Math.min(Math.max(left, 12), Math.max(12, vw - 380 - 12))
-  // 纵向：优先放球下方，空间不够放上方，最终钳进视口——球在哪都不会被遮
+  let left = onRight ? pos.x - PANEL_W - 14 : pos.x + BALL + 14
+  left = Math.min(Math.max(left, 12), Math.max(12, vw - PANEL_W - 12))
   const spaceBelow = vh - (pos.y + BALL) - 12
   const spaceAbove = pos.y - 12
   let top = spaceBelow >= ph || spaceBelow >= spaceAbove ? pos.y + BALL + 14 : pos.y - ph - 14
@@ -165,78 +174,170 @@ function toggle() {
     window.setTimeout(() => { snapping.value = false }, 550)
   }
   open.value = !open.value
-  if (open.value) void nextTick(() => listRef.value?.scrollTo(0, listRef.value.scrollHeight))
+  localStorage.setItem('fc-open', open.value ? '1' : '0')
+  if (open.value) {
+    void engine.initEngine()
+    engine.requestScroll()
+  }
+}
+
+function closePanel() {
+  open.value = false
+  localStorage.setItem('fc-open', '0')
 }
 
 function scrollToBottom() {
   void nextTick(() => listRef.value?.scrollTo({ top: listRef.value.scrollHeight, behavior: 'smooth' }))
 }
 
+watch(engine.scrollTick, () => {
+  if (open.value) scrollToBottom()
+})
+
+// ---------- Composer（与问答页同构；附件/引用/语音共用引擎） ----------
+const input = ref('')
+const streaming = computed(() => !!engine.askTasks.get(engine.activeSessionId.value))
+const streamingMsg = computed(() => engine.askTasks.get(engine.activeSessionId.value)?.msg ?? null)
+const viewStage = computed(() => engine.stageText(
+  (engine.viewStage.value ?? 'thinking') as engine.AiStage,
+  engine.viewRefineRound.value,
+))
+const listening = ref(false)
+const voiceTip = ref('')
+let voiceTipTimer: number | null = null
+const SpeechRecognitionCtor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+let recognition: any = null
+
+function showVoiceTip(text: string) {
+  voiceTip.value = text
+  if (voiceTipTimer) window.clearTimeout(voiceTipTimer)
+  voiceTipTimer = window.setTimeout(() => { voiceTip.value = '' }, 2600)
+}
+
+function toggleVoice() {
+  if (!SpeechRecognitionCtor) {
+    showVoiceTip('当前浏览器不支持语音识别')
+    return
+  }
+  if (listening.value) {
+    recognition?.stop()
+    return
+  }
+  const rec = new SpeechRecognitionCtor()
+  rec.lang = 'zh-CN'
+  rec.interimResults = true
+  rec.onresult = (e: any) => {
+    let text = ''
+    for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript
+    input.value = text
+  }
+  rec.onerror = () => {
+    listening.value = false
+    showVoiceTip('语音识别出错，请重试')
+  }
+  rec.onend = () => { listening.value = false }
+  recognition = rec
+  rec.start()
+  listening.value = true
+}
+
+// 附件（与问答页同一份 store 附件；菜单/文件输入为本表面私有）
+const attachMenuOpen = ref(false)
+const attachInput = ref<HTMLInputElement>()
+const attachAccept = ref('')
+const attachments = engine.attachments
+
+function toggleAttachMenu() {
+  attachMenuOpen.value = !attachMenuOpen.value
+}
+function pickAttach(kind: 'image' | 'doc') {
+  if (attachments.value.length >= engine.MAX_ATTACH) {
+    engine.flashAttachTip(`最多同时上传 ${engine.MAX_ATTACH} 个文件，请先移除部分附件`)
+    attachMenuOpen.value = false
+    return
+  }
+  attachAccept.value = UPLOAD_ACCEPT[kind]
+  attachMenuOpen.value = false
+  nextTick(() => attachInput.value?.click())
+}
+function onAttachChange(e: Event) {
+  engine.handleAttachFiles((e.target as HTMLInputElement).files)
+  ;(e.target as HTMLInputElement).value = ''
+}
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') attachMenuOpen.value = false
+}
+onMounted(() => document.addEventListener('keydown', onKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
+
 async function send() {
   const text = input.value.trim()
-  if (!text || streaming.value) return
+  if ((!text && !attachments.value.length) || streaming.value) return
+  engine.reportDwell()
+  if (!engine.activeSessionId.value) engine.createSession()
+  const full = engine.withQuote(text)
+  const imgFiles = attachments.value.filter((a) => a.kind === 'image').map((a) => a.file).filter((f): f is File => !!f)
+  const docFiles = attachments.value.filter((a) => a.kind !== 'image').map((a) => a.file).filter((f): f is File => !!f)
+  const echo = attachments.value.map((a) => ({ id: a.id, name: a.name, kind: a.kind, size: a.size, preview: a.preview }))
+  attachments.value = []
   input.value = ''
-  buf.text = ''
-  buf.error = null
-  trace.value = []
-  messages.push({ role: 'user', content: text })
-  const reply: FloatMsg = reactive({ role: 'assistant', content: '', trace: trace.value })
-  messages.push(reply)
-  streaming.value = true
   scrollToBottom()
-  abort = new AbortController()
-  try {
-    const record: ApiQaRecord | null = await streamAsk(null, text, buf, undefined, undefined,
-      undefined, undefined, abort.signal, (data) => {
-        const line = traceLine(String(data.stage ?? ''), data)
-        if (line) {
-          trace.value.push(line)
-          reply.trace = trace.value
-        }
-      })
-    reply.content = buf.text || record?.answer || ''
-    if (!reply.content && buf.error) reply.content = buf.error
-  } catch (err) {
-    reply.content = (err as Error)?.name === 'AbortError' ? '（已停止）' : '网络异常，请稍后再试'
-  } finally {
-    streaming.value = false
-    abort = null
-    scrollToBottom()
-  }
+  engine.askQuestion(engine.activeSessionId.value || '', engine.activeSession.value?.noteId ?? null, full, echo, imgFiles, docFiles)
 }
 
 function stop() {
-  abort?.abort()
+  engine.stopActiveTask()
 }
 
-function onPointerCancel() {
-  dragging = false
-  document.body.classList.remove('fc-dragging')
+function newSession() {
+  engine.createSession()
+  engine.requestScroll()
 }
 
-// stage 帧转一句话轨迹（与问答页口径一致）
-function traceLine(stage: string, data: Record<string, unknown>): string | null {
-  const round = Number(data.round ?? 0)
-  switch (stage) {
-    case 'routing': return '路由判定：选择问答链路'
-    case 'reasoning': return round > 1 ? `第 ${round} 轮推理与工具调用` : '开始推理，决定检索策略'
-    case 'retrieving': return '检索课堂纪要片段…'
-    case 'retrieved': {
-      const scores = Array.isArray(data.scores) ? (data.scores as number[]).map((s) => s.toFixed(2)).join(' / ') : ''
-      return `检索回执：候选片段相似度 ${scores || '无'}`
-    }
-    case 'searching': return '课堂资料不足，联网补充检索'
-    case 'reviewing': return `证据审阅：保留 ${data.kept ?? 0} 条可引用来源`
-    case 'validating': return '引用与来源强制校验'
-    default: return null
+function removeSession(id: string) {
+  const s = engine.qaSessions.value.find((x) => x.id === id)
+  if (s) engine.removeSession(s)
+}
+
+// 消息渲染（正文复用问答页 renderAnswer：引用上标 + 来源说明分区）
+function renderMsg(m: ChatMessage) {
+  return engine.renderAnswer(m.content)
+}
+
+function traceLines(m: ChatMessage) {
+  return m.trace ?? []
+}
+
+const engineActiveMessages = computed(() => engine.activeMessages.value)
+const engineSessionGroups = computed(() => engine.sessionGroups.value)
+const engineActiveId = computed(() => engine.activeSessionId.value)
+const engineHasNotes = computed(() => engine.hasNotes.value)
+const engineShownSuggestions = computed(() => engine.shownSuggestions.value)
+
+function suggestionClick(q: string) {
+  input.value = q
+  void send()
+}
+
+function switchSession(id: string) {
+  engine.switchSession(id)
+  drawerOpen.value = false
+  scrollToBottom()
+}
+
+const fileDownloading = reactive<Record<number, boolean>>({})
+async function downloadFile(m: ChatMessage) {
+  if (!m.file || fileDownloading[m.file.id]) return
+  fileDownloading[m.file.id] = true
+  try {
+    await engine.downloadMsgFile(m.file.id, m.file.name)
+  } finally {
+    fileDownloading[m.file.id] = false
   }
 }
 
-// 问答页本身已提供完整对话界面，悬浮球只服务其他页面
-const hidden = computed(() => route.path === '/qa')
-
-watch(() => route.path, () => {
-  if (hidden.value) open.value = false // 进入问答页时收起，避免双输入框
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKey)
 })
 
 interface FloatMsg {
@@ -244,56 +345,126 @@ interface FloatMsg {
   content: string
   trace?: string[]
 }
-
-const messages = reactive<FloatMsg[]>([])
-const buf = reactive({ text: '', error: null as string | null })
-let abort: AbortController | null = null
 </script>
 
 <template>
-  <div v-if="!hidden" class="float-chat">
+  <div class="float-chat">
+    <!-- 面板：会话抽屉 + 消息区 + 全功能 composer -->
     <Transition name="fc-panel">
       <div v-if="open" class="fc-panel" :style="panelStyle">
         <div class="fc-head">
-          <span class="fc-title"><AppIcon name="spark" :size="15" /> 快问 AI</span>
-          <span class="fc-sub">跨纪要自由对话 · 引用校验同款链路</span>
-          <button class="fc-close" type="button" aria-label="收起" @click="open = false">
+          <button class="fc-icon-btn" type="button" :title="drawerOpen ? '关闭会话列表' : '会话列表'" @click="drawerOpen = !drawerOpen">
+            <AppIcon name="menu" :size="15" />
+          </button>
+          <span class="fc-title">快问 AI</span>
+          <span class="fc-sub">与「智能问答」实时同步</span>
+          <button class="fc-icon-btn" type="button" aria-label="收起" @click="closePanel">
             <AppIcon name="x" :size="15" />
           </button>
         </div>
-        <div ref="listRef" class="fc-list">
-          <div v-if="!messages.length" class="fc-empty">
-            <AppIcon name="spark" :size="22" />
-            <p>学习中冒出疑问？直接问，不用切页面。</p>
-          </div>
-          <div v-for="(m, i) in messages" :key="i" class="fc-msg" :class="m.role">
-            <div class="fc-bubble">{{ m.content }}</div>
-            <div v-if="m.trace?.length" class="fc-trace">
-              <div v-for="(line, j) in m.trace" :key="j">{{ line }}</div>
+
+        <div class="fc-body">
+          <!-- 会话抽屉 -->
+          <aside v-if="drawerOpen" class="fc-drawer">
+            <button class="fc-new" type="button" @click="newSession">
+              <AppIcon name="plus" :size="13" /> 新增对话
+            </button>
+            <div class="fc-sessions">
+              <template v-for="g in engineSessionGroups" :key="g.label">
+                <div class="fc-group-label">{{ g.label }}</div>
+                <div
+                  v-for="s in g.items"
+                  :key="s.id"
+                  class="fc-session"
+                  :class="{ active: s.id === engineActiveId }"
+                  role="button"
+                  tabindex="0"
+                  @click="switchSession(s.id)"
+                  @keydown.enter.prevent="switchSession(s.id)"
+                >
+                  <AppIcon name="chat" :size="13" />
+                  <span class="ellipsis">{{ s.title }}</span>
+                  <button v-if="s.id !== engineActiveId" class="fc-s-del" type="button" :aria-label="'删除对话 ' + s.title" @click.stop="removeSession(s.id)">
+                    <AppIcon name="x" :size="11" />
+                  </button>
+                </div>
+              </template>
+              <div v-if="!engineSessionGroups.length" class="text-caption">没有对话</div>
+            </div>
+          </aside>
+
+          <!-- 消息区 -->
+          <div ref="listRef" class="fc-list">
+            <div v-if="!engineActiveMessages.length" class="fc-empty">
+              <AppIcon name="spark" :size="22" />
+              <p>{{ engineHasNotes ? '针对课堂内容，想问点什么？' : '有问题，尽管问' }}</p>
+              <div class="fc-sugs">
+                <button v-for="q in engineShownSuggestions" :key="q" class="fc-sug" type="button" @click="suggestionClick(q)">
+                  <AppIcon name="chat" :size="12" /> {{ q }}
+                </button>
+              </div>
+            </div>
+            <div v-for="m in engineActiveMessages" :key="m.id" class="fc-msg" :class="m.role">
+              <div v-if="m.attachments?.length" class="fc-atts">
+                <span v-for="a in m.attachments" :key="a.id" class="fc-att">{{ a.name }}</span>
+              </div>
+              <div class="fc-bubble" v-html="renderMsg(m)"></div>
+              <div v-if="m.trace?.length" class="fc-trace">
+                <div v-for="(line, j) in traceLines(m)" :key="j">{{ line }}</div>
+              </div>
+              <div v-if="m.file" class="fc-file">
+                <AppIcon name="file" :size="13" />
+                <span class="ellipsis">{{ m.file.name }}</span>
+                <button type="button" :disabled="fileDownloading[m.file.id]" @click="downloadFile(m)">
+                  <AppIcon name="download" :size="11" /> {{ fileDownloading[m.file.id] ? '下载中' : '下载' }}
+                </button>
+              </div>
+            </div>
+            <div v-if="streaming && !streamingMsg?.content" class="fc-status">
+              <span class="fc-dot"></span> {{ viewStage }}…
             </div>
           </div>
-          <div v-if="streaming && !messages[messages.length - 1]?.content" class="fc-trace live">
-            <div v-for="(line, j) in trace" :key="j">{{ line }}</div>
-          </div>
         </div>
-        <div class="fc-input">
-          <textarea
-            v-model="input"
-            class="fc-text"
-            rows="1"
-            placeholder="输入问题，Enter 发送"
-            :disabled="streaming"
-            @keydown.enter.exact.prevent="send"
-          ></textarea>
-          <button v-if="streaming" class="fc-send stop" type="button" aria-label="停止" @click="stop">
-            <AppIcon name="square" :size="14" />
-          </button>
-          <button v-else class="fc-send" type="button" aria-label="发送" :disabled="!input.trim()" @click="send">
-            <AppIcon name="send" :size="15" />
-          </button>
+
+        <!-- 引用条 -->
+        <div v-if="engine.quoteMsg.value" class="fc-quote">
+          引用「{{ (engine.quoteMsg.value?.content || '').slice(0, 24) }}…」
+          <button type="button" @click="engine.quoteMsg.value = null"><AppIcon name="x" :size="11" /></button>
+        </div>
+
+        <!-- Composer：附件 / 语音 / 输入 / 停止 -->
+        <div class="fc-composer">
+          <div class="fc-tools">
+            <button class="fc-tool" type="button" :title="'附件（图片 / 文档）'" @click="toggleAttachMenu">
+              <AppIcon name="paperclip" :size="15" />
+            </button>
+            <button class="fc-tool" :class="{ listening }" type="button" :title="listening ? '停止语音' : '语音输入'" @click="toggleVoice">
+              <AppIcon name="mic" :size="15" />
+            </button>
+            <span v-if="engine.attachTip.value" class="fc-attach-tip">{{ engine.attachTip.value }}</span>
+            <span v-if="voiceTip" class="fc-attach-tip">{{ voiceTip }}</span>
+          </div>
+          <div class="fc-input-row">
+            <textarea
+              v-model="input"
+              class="fc-text"
+              rows="1"
+              placeholder="输入问题，Enter 发送"
+              :disabled="streaming"
+              @keydown.enter.exact.prevent="send"
+            ></textarea>
+            <button v-if="streaming" class="fc-send stop" type="button" aria-label="停止" @click="stop">
+              <AppIcon name="square" :size="13" />
+            </button>
+            <button v-else class="fc-send" type="button" aria-label="发送" :disabled="!input.trim() && !attachments.length" @click="send">
+              <AppIcon name="send" :size="15" />
+            </button>
+          </div>
+          <input ref="attachInput" type="file" multiple :accept="attachAccept" style="display: none" @change="onAttachChange" />
         </div>
       </div>
     </Transition>
+
     <button
       ref="ballRef"
       class="fc-ball"
@@ -306,43 +477,70 @@ let abort: AbortController | null = null
       @pointerup="onPointerUp"
       @pointercancel="onPointerCancel"
     >
-      <AppIcon :name="open ? 'x' : 'spark'" :size="22" />
+      <AppIcon :name="open ? 'x' : 'chat'" :size="22" />
     </button>
   </div>
 </template>
 
 <style scoped>
 .float-chat { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
-.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: linear-gradient(135deg, #5645d4, #7b3ff2); box-shadow: 0 8px 24px rgba(86, 69, 212, 0.4); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
+.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: #1f2937; box-shadow: 0 6px 18px rgba(17, 24, 39, 0.28); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
 .fc-ball:active { cursor: grabbing; }
 .fc-ball.snapped { opacity: 0.92; }
 .fc-ball.animating { transition: left 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), top 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), opacity 0.3s ease; }
-.fc-ball:hover { box-shadow: 0 12px 28px rgba(86, 69, 212, 0.5); }
-.fc-panel { position: fixed; width: 380px; height: 540px; background: #fff; border-radius: 18px; box-shadow: 0 18px 48px rgba(17, 24, 39, 0.18); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
-.fc-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; }
-.fc-title { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
-.fc-sub { flex: 1; font-size: 11px; opacity: 0.85; text-align: right; }
-.fc-close { background: rgba(255, 255, 255, 0.18); border: none; color: #fff; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.fc-list { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--bg-soft, #f7f7f5); }
-.fc-empty { margin: auto; text-align: center; color: var(--ink-2, #6b7280); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.fc-ball:hover { box-shadow: 0 10px 24px rgba(17, 24, 39, 0.36); }
+.fc-panel { position: fixed; width: 420px; background: #fff; border-radius: 16px; border: 1px solid var(--line, #e5e7eb); box-shadow: 0 18px 48px rgba(17, 24, 39, 0.16); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
+.fc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--line, #e5e7eb); }
+.fc-title { font-size: 13.5px; font-weight: 700; color: var(--ink, #1f2937); }
+.fc-sub { flex: 1; font-size: 11px; color: var(--ink-2, #9ca3af); text-align: right; }
+.fc-icon-btn { background: transparent; border: none; color: var(--ink-2, #4b5563); width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.fc-icon-btn:hover { background: var(--bg-soft, #f3f4f6); }
+.fc-body { flex: 1; display: flex; min-height: 0; }
+.fc-drawer { width: 132px; border-right: 1px solid var(--line, #e5e7eb); background: var(--bg-soft, #f7f7f5); display: flex; flex-direction: column; padding: 8px; }
+.fc-new { display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--line, #d1d5db); background: #fff; color: var(--ink, #1f2937); border-radius: 9px; padding: 7px 8px; font-size: 12px; font-weight: 600; cursor: pointer; margin-bottom: 8px; }
+.fc-new:hover { border-color: var(--ink, #1f2937); }
+.fc-sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+.fc-group-label { font-size: 10px; color: var(--ink-2, #9ca3af); text-transform: uppercase; margin: 6px 4px 2px; }
+.fc-session { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px; font-size: 12px; color: var(--ink, #1f2937); cursor: pointer; }
+.fc-session:hover { background: #ececea; }
+.fc-session.active { background: #e5e4e0; font-weight: 700; }
+.fc-session span { flex: 1; min-width: 0; }
+.fc-s-del { border: none; background: transparent; color: var(--ink-2, #9ca3af); cursor: pointer; padding: 2px; border-radius: 5px; }
+.fc-s-del:hover { color: var(--danger, #dc2626); background: #fee2e2; }
+.fc-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--bg-soft, #f7f7f5); }
+.fc-empty { margin: auto; text-align: center; color: var(--ink-2, #6b7280); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.fc-sugs { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.fc-sug { border: 1px solid var(--line, #d1d5db); background: #fff; border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--ink, #1f2937); cursor: pointer; text-align: left; }
+.fc-sug:hover { border-color: var(--ink-2, #6b7280); }
 .fc-msg { display: flex; flex-direction: column; align-items: flex-end; }
 .fc-msg.assistant { align-items: flex-start; }
-.fc-bubble { max-width: 88%; padding: 9px 13px; border-radius: 14px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
-.fc-msg.user .fc-bubble { background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; border-bottom-right-radius: 4px; }
+.fc-atts { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.fc-att { font-size: 11px; background: #fff; border: 1px solid var(--line, #d1d5db); border-radius: 7px; padding: 2px 7px; color: var(--ink-2, #4b5563); }
+.fc-bubble { max-width: 92%; padding: 9px 13px; border-radius: 14px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.fc-msg.user .fc-bubble { background: #1f2937; color: #fff; border-bottom-right-radius: 4px; }
 .fc-msg.assistant .fc-bubble { background: #fff; border: 1px solid var(--line, #e5e7eb); border-bottom-left-radius: 4px; }
-.fc-trace { margin-top: 6px; padding: 8px 10px; background: #fff; border: 1px dashed var(--line, #d1d5db); border-radius: 10px; font-size: 11px; color: var(--ink-2, #6b7280); display: flex; flex-direction: column; gap: 3px; max-width: 88%; }
-.fc-trace.live { align-self: flex-start; }
-.fc-input { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line, #e5e7eb); background: #fff; }
-.fc-text { flex: 1; resize: none; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-family: inherit; line-height: 1.5; outline: none; }
-.fc-text:focus { border-color: var(--brand, #5645d4); }
-.fc-send { width: 38px; height: 38px; border-radius: 12px; border: none; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.fc-send:disabled { opacity: 0.45; cursor: not-allowed; }
+.fc-trace { margin-top: 6px; padding: 7px 10px; background: #fff; border: 1px dashed var(--line, #d1d5db); border-radius: 10px; font-size: 11px; color: var(--ink-2, #6b7280); display: flex; flex-direction: column; gap: 3px; max-width: 92%; }
+.fc-status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2, #6b7280); padding: 6px 0; }
+.fc-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-2, #6b7280); animation: fc-pulse 1.4s ease-in-out infinite; }
+@keyframes fc-pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
+.fc-file { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line, #d1d5db); background: #fff; border-radius: 10px; padding: 7px 10px; font-size: 12px; color: var(--ink, #1f2937); max-width: 92%; }
+.fc-file span { flex: 1; min-width: 0; }
+.fc-file button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--ink, #1f2937); background: #1f2937; color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 11px; cursor: pointer; }
+.fc-file button:disabled { opacity: 0.6; }
+.fc-quote { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 7px 10px; background: #fff; border-left: 3px solid var(--ink-2, #6b7280); border-radius: 8px; font-size: 12px; color: var(--ink-2, #4b5563); }
+.fc-quote button { margin-left: auto; border: none; background: transparent; cursor: pointer; color: var(--ink-2, #6b7280); display: flex; }
+.fc-composer { border-top: 1px solid var(--line, #e5e7eb); background: #fff; padding: 8px 10px 10px; }
+.fc-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; min-height: 18px; }
+.fc-tool { border: none; background: transparent; color: var(--ink-2, #4b5563); width: 28px; height: 28px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.fc-tool:hover, .fc-tool.listening { background: var(--bg-soft, #f3f4f6); color: var(--ink, #1f2937); }
+.fc-tool.listening { animation: fc-pulse 1.4s ease-in-out infinite; }
+.fc-attach-tip { font-size: 11px; color: var(--ink-2, #6b7280); }
+.fc-input-row { display: flex; gap: 8px; }
+.fc-text { flex: 1; resize: none; border: 1px solid var(--line, #d1d5db); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-family: inherit; line-height: 1.5; outline: none; }
+.fc-text:focus { border-color: var(--ink, #1f2937); }
+.fc-send { width: 38px; height: 38px; border-radius: 12px; border: none; background: #1f2937; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fc-send:disabled { opacity: 0.4; cursor: not-allowed; }
 .fc-send.stop { background: var(--danger, #dc2626); }
 .fc-panel-enter-active, .fc-panel-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }
 .fc-panel-enter-from, .fc-panel-leave-to { opacity: 0; transform: translateY(10px) scale(0.98); }
-</style>
-
-<style>
-/* 拖拽期间全局禁文字选择（scoped 覆盖不到 body） */
-body.fc-dragging, body.fc-dragging * { user-select: none !important; cursor: grabbing !important; }
 </style>
