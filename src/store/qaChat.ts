@@ -909,11 +909,22 @@ const NOTE_QUESTION_TEMPLATES = [
   () => '把老师画的重点串成复习清单',
 ]
 export const hasNotes = computed(() => doneNotes.value.length > 0)
+// 系统使用类推荐：让新用户发现产品能力（悬浮球/导出/备份/计划等）
+const USAGE_SUGGESTIONS = [
+  '怎么上传课堂录音？', '能帮我生成一份汇报 PPT 吗？', '错题本怎么用？', '怎么导出学习分析报告？',
+  '课程表怎么导入 Excel？', '怎么备份我的课表？', '学习计划怎么中断？', '悬浮球能做什么？',
+  '怎么创建练习题？', '怎么查看数据看板？', '怎么导出错题统计表？', '纪要支持哪些文件格式？',
+]
 export const suggestions = computed(() => {
+  // 推荐池合并：纪要相关模板（绑定纪要时）+ 系统使用类 + 通用 + 个性化候选，随机抽 4 条
   const t = activeNote.value?.title
-  if (t) return NOTE_QUESTION_TEMPLATES.map((f) => f(t))
-  if (!hasNotes.value) return GENERAL_SUGGESTIONS
-  return personalized.value ?? GENERAL_SUGGESTIONS
+  const pool: string[] = []
+  if (t) pool.push(...NOTE_QUESTION_TEMPLATES.map((f) => f(t)))
+  pool.push(...USAGE_SUGGESTIONS)
+  if (personalized.value) pool.unshift(...personalized.value)
+  pool.push(...GENERAL_SUGGESTIONS)
+  const seen = new Set<string>()
+  return pool.filter((q) => (seen.has(q) ? false : (seen.add(q), true)))
 })
 export const sugShown = ref<string[]>([])
 export function resampleSuggestions() {

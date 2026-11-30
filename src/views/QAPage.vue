@@ -462,6 +462,9 @@ void demo
                 {{ q }}
               </button>
             </div>
+            <button class="sug-refresh" type="button" title="换一批推荐" @click="engine.resampleSuggestions()">
+              <AppIcon name="refresh" :size="13" /> 换一批
+            </button>
             <router-link to="/guide" class="welcome-guide">
               <AppIcon name="star" :size="13" /> 第一次使用？查看使用说明 →
             </router-link>
@@ -1240,4 +1243,9 @@ void demo
 .file-name { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); min-width: 0; }
 .file-dl { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: none; background: var(--brand, #5645d4); color: #fff; border-radius: 9px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .file-dl:disabled { opacity: 0.6; cursor: wait; }
+</style>
+
+<style scoped>
+.sug-refresh { margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--ink-2, #4b5563); border-radius: 10px; padding: 7px 14px; font-size: 12.5px; cursor: pointer; transition: all 0.15s ease; }
+.sug-refresh:hover { color: var(--brand, #5645d4); border-color: var(--brand, #5645d4); }
 </style>

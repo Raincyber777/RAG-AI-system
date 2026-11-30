@@ -400,6 +400,9 @@ interface FloatMsg {
                   <AppIcon name="chat" :size="12" /> {{ q }}
                 </button>
               </div>
+              <button class="fc-resample" type="button" @click="engine.resampleSuggestions()">
+                <AppIcon name="refresh" :size="11" /> 换一批
+              </button>
             </div>
             <div v-for="m in engineActiveMessages" :key="m.id" class="fc-msg" :class="m.role">
               <div v-if="m.attachments?.length" class="fc-atts">
@@ -486,20 +489,20 @@ interface FloatMsg {
 
 <style scoped>
 .float-chat { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
-.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: linear-gradient(135deg, #5645d4, #7b3ff2); box-shadow: 0 8px 24px rgba(86, 69, 212, 0.4); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
+.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: #5645d4; box-shadow: 0 8px 24px rgba(86, 69, 212, 0.35); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
 .fc-ball:active { cursor: grabbing; }
 .fc-ball.snapped { opacity: 0.92; }
 .fc-ball.animating { transition: left 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), top 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), opacity 0.3s ease; }
 .fc-ball:hover { box-shadow: 0 12px 28px rgba(86, 69, 212, 0.5); }
 .fc-panel { position: fixed; width: 420px; background: #fff; border-radius: 16px; border: 1px solid var(--line, #e5e7eb); box-shadow: 0 18px 48px rgba(17, 24, 39, 0.16); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
-.fc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; }
+.fc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #5645d4; color: #fff; }
 .fc-title { font-size: 13.5px; font-weight: 700; color: #fff; }
 .fc-sub { flex: 1; font-size: 11px; opacity: 0.85; text-align: right; }
 .fc-icon-btn { background: rgba(255, 255, 255, 0.18); border: none; color: #fff; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .fc-icon-btn:hover { background: rgba(255, 255, 255, 0.3); }
 .fc-body { flex: 1; display: flex; min-height: 0; }
 .fc-drawer { width: 132px; border-right: 1px solid var(--line, #e5e7eb); background: var(--bg-soft, #f7f7f5); display: flex; flex-direction: column; padding: 8px; }
-.fc-new { display: flex; align-items: center; justify-content: center; gap: 5px; border: none; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; border-radius: 9px; padding: 8px 8px; font-size: 12px; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
+.fc-new { display: flex; align-items: center; justify-content: center; gap: 5px; border: none; background: #5645d4; color: #fff; border-radius: 9px; padding: 8px 8px; font-size: 12px; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
 .fc-new:hover { opacity: 0.9; }
 .fc-new:hover { border-color: var(--ink, #1f2937); }
 .fc-sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
@@ -520,7 +523,7 @@ interface FloatMsg {
 .fc-atts { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
 .fc-att { font-size: 11px; background: #fff; border: 1px solid var(--line, #d1d5db); border-radius: 7px; padding: 2px 7px; color: var(--ink-2, #4b5563); }
 .fc-bubble { max-width: 92%; padding: 9px 13px; border-radius: 14px; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
-.fc-msg.user .fc-bubble { background: #1f2937; color: #fff; border-bottom-right-radius: 4px; }
+.fc-msg.user .fc-bubble { background: #5645d4; color: #fff; border-bottom-right-radius: 4px; }
 .fc-msg.assistant .fc-bubble { background: #fff; border: 1px solid var(--line, #e5e7eb); border-bottom-left-radius: 4px; }
 .fc-trace { margin-top: 6px; padding: 7px 10px; background: #fff; border: 1px dashed var(--line, #d1d5db); border-radius: 10px; font-size: 11px; color: var(--ink-2, #6b7280); display: flex; flex-direction: column; gap: 3px; max-width: 92%; }
 .fc-status { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2, #6b7280); padding: 6px 0; }
@@ -544,9 +547,14 @@ interface FloatMsg {
 .fc-input-row { display: flex; gap: 8px; }
 .fc-text { flex: 1; resize: none; border: 1px solid var(--line, #d1d5db); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-family: inherit; line-height: 1.5; outline: none; }
 .fc-text:focus { border-color: var(--ink, #1f2937); }
-.fc-send { width: 38px; height: 38px; border-radius: 12px; border: none; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fc-send { width: 38px; height: 38px; border-radius: 12px; border: none; background: #5645d4; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fc-send:disabled { opacity: 0.4; cursor: not-allowed; }
 .fc-send.stop { background: var(--danger, #dc2626); }
 .fc-panel-enter-active, .fc-panel-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }
 .fc-panel-enter-from, .fc-panel-leave-to { opacity: 0; transform: translateY(10px) scale(0.98); }
+</style>
+
+<style scoped>
+.fc-resample { border: 1px solid var(--line, #d1d5db); background: #fff; color: var(--ink-2, #4b5563); border-radius: 9px; padding: 5px 10px; font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.fc-resample:hover { color: var(--ink, #1f2937); border-color: var(--ink-2, #6b7280); }
 </style>
