@@ -265,7 +265,7 @@ async function send() {
   const text = input.value.trim()
   if ((!text && !attachments.value.length) || streaming.value) return
   engine.reportDwell()
-  if (!engine.activeSessionId.value) engine.createSession()
+  if (!engine.activeSessionId.value) engine.createSession() // 无会话先建：消息/历史/跨页同步都挂在会话上
   const full = engine.withQuote(text)
   const imgFiles = attachments.value.filter((a) => a.kind === 'image').map((a) => a.file).filter((f): f is File => !!f)
   const docFiles = attachments.value.filter((a) => a.kind !== 'image').map((a) => a.file).filter((f): f is File => !!f)
