@@ -604,7 +604,6 @@ export function askQuestion(
   if (cur && cur.title === '新的对话') cur.title = text.replace(/（引用[^」]*」）/, '').slice(0, 18)
   // 最后说话的会话即当前会话：/qa 恢复时从此处继续
   activeSessionId.value = useSid
-  return useSid
   const t = reactive({
     sid,
     phase: 'typing',
