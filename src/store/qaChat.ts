@@ -347,7 +347,7 @@ export function cancelRename() {
 
 export function removeSession(s: QaSession) {
   const route = useRouteSafe()
-  const idx = qaSessions.value.indexOf(s)
+  const idx = qaSessions.value.findIndex((x) => x.id === s.id)
   if (idx !== -1) qaSessions.value.splice(idx, 1)
   delete messageStore[s.id]
   loadedSessions.delete(s.id)
