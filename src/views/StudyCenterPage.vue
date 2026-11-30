@@ -841,3 +841,24 @@ onBeforeUnmount(() => {
 .interrupt-btn { flex: 0 0 140px; }
 .mb-sm { margin-bottom: 12px; }
 </style>
+
+/* EP 控件边框定点清除：压掉紫色残留（外环+内环双层），统一灰默认/蓝聚焦 */
+:deep(.el-select__wrapper),
+:deep(.el-input__wrapper),
+:deep(.el-date-editor.el-input__wrapper) {
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--line, #dcdfe6) inset !important;
+  border: none !important;
+  outline: none !important;
+  border-radius: 10px;
+}
+:deep(.el-select__wrapper.is-focused),
+:deep(.el-select__wrapper.is-focused:hover),
+:deep(.el-input__wrapper.is-focus),
+:deep(.el-date-editor.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px #409eff inset !important;
+}
+:deep(.el-select__wrapper:hover:not(.is-focused)),
+:deep(.el-input__wrapper:hover:not(.is-focus)) {
+  box-shadow: 0 0 0 1px var(--ink-2, #c0c4cc) inset !important;
+}

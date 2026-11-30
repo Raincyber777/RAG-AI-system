@@ -5,6 +5,7 @@
  * 数据来自共享 store（工作台新生成的纪要实时出现在这里）
  */
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
 import AppSelect from '@/components/AppSelect.vue'
@@ -59,6 +60,109 @@ const filtered = computed(() => {
     return n.title.toLowerCase().includes(q) || n.course.toLowerCase().includes(q)
   })
 })
+
+// ---------- 分页（6/12/18 每页） ----------
+const pageSize = ref('6')
+const currentPage = ref(1)
+const paged = computed(() => {
+  const size = Number(pageSize.value) || 6
+  const start = (currentPage.value - 1) * size
+  return filtered.value.slice(start, start + size)
+})
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / (Number(pageSize.value) || 6))))
+watch([search, filter, courseFilter, pageSize], () => { currentPage.value = 1 })
+
+// ---------- 批量选择 / 批量删除 / 批量导出（仅已完成纪要可导出） ----------
+const selectedIds = ref(new Set<string>())
+const batchBusy = ref(false)
+
+function toggleSelect(id: string) {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+
+const pageAllSelected = computed(() =>
+  paged.value.length > 0 && paged.value.every((n) => selectedIds.value.has(n.id)),
+)
+
+function toggleSelectPage() {
+  const next = new Set(selectedIds.value)
+  const all = pageAllSelected.value
+  for (const n of paged.value) {
+    if (all) next.delete(n.id)
+    else next.add(n.id)
+  }
+  selectedIds.value = next
+}
+
+function clearSelection() {
+  selectedIds.value = new Set()
+}
+
+const selectedDoneNotes = computed(() =>
+  filtered.value.filter((n) => selectedIds.value.has(n.id) && n.status === 'done'),
+)
+
+async function batchDelete() {
+  const ids = [...selectedIds.value]
+  if (!ids.length) return
+  try {
+    await ElMessageBox.confirm(
+      `确定删除选中的 ${ids.length} 份纪要吗？其转写稿、关键帧与知识片段将一并清除，此操作不可恢复。`,
+      '批量删除纪要',
+      { confirmButtonText: '批量删除', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  batchBusy.value = true
+  let ok = 0
+  for (const id of ids) {
+    try {
+      await notesApi.remove(id)
+      removeClassNote(id)
+      ok++
+    } catch { /* 单个失败继续 */ }
+  }
+  batchBusy.value = false
+  clearSelection()
+  flashTip(`已删除 ${ok} 份纪要`)
+}
+
+async function batchExport() {
+  const targets = selectedDoneNotes.value
+  if (!targets.length) {
+    flashTip('批量导出仅支持已完成生成的纪要，请重新选择')
+    return
+  }
+  batchBusy.value = true
+  try {
+    const JSZip = (await import('jszip')).default
+    const zip = new JSZip()
+    const used = new Set<string>()
+    for (const n of targets) {
+      let name = `${n.title || '未命名纪要'}.md`
+      let i = 2
+      while (used.has(name)) name = `${n.title || '未命名纪要'}(${i++}).md`
+      used.add(name)
+      zip.file(name, buildNoteMarkdown(n))
+    }
+    const blob = await zip.generateAsync({ type: 'blob' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `智学纪要-批量导出-${new Date().toISOString().slice(0, 10)}.zip`
+    a.click()
+    URL.revokeObjectURL(url)
+    flashTip(`已导出 ${targets.length} 份纪要`)
+  } catch {
+    flashTip('导出失败，请稍后再试')
+  } finally {
+    batchBusy.value = false
+  }
+}
 
 const doneCount = computed(() => classNotes.value.filter((n) => n.status === 'done').length)
 const failedCount = computed(() => classNotes.value.filter((n) => n.status === 'failed').length)
@@ -145,12 +249,28 @@ async function retryNote(n: ClassNote) {
           <AppIcon name="search" :size="15" />
           <input v-model="search" class="search-input" placeholder="搜索课堂主题 / 课程名" />
         </div>
+        <AppSelect v-model="pageSize" :options="[{ label: '每页 6 条', value: '6' }, { label: '每页 12 条', value: '12' }, { label: '每页 18 条', value: '18' }]" class="page-size-select" aria-label="每页条数" />
       </div>
     </div>
 
+    <!-- 批量操作条（有选中才出现） -->
+    <div v-if="selectedIds.size" class="batch-bar">
+      <span class="batch-count">已选 {{ selectedIds.size }} 份（可导出：{{ selectedDoneNotes.length }} 份已完成）</span>
+      <button class="btn btn-primary btn-sm" type="button" :disabled="batchBusy || !selectedDoneNotes.length" @click="batchExport">
+        <AppIcon name="download" :size="13" /> 批量导出
+      </button>
+      <button class="btn btn-danger btn-sm" type="button" :disabled="batchBusy" @click="batchDelete">
+        <AppIcon name="trash" :size="13" /> 批量删除
+      </button>
+      <button class="btn btn-secondary btn-sm" type="button" @click="clearSelection">取消选择</button>
+    </div>
+
     <!-- 卡片列表 -->
-    <div v-if="filtered.length" class="note-grid">
-      <div v-for="n in filtered" :key="n.id" class="card note-card card-hover">
+    <div v-if="paged.length" class="note-grid">
+      <div v-for="n in paged" :key="n.id" class="card note-card card-hover" :class="{ selected: selectedIds.has(n.id) }">
+        <label class="nc-check" :title="selectedIds.has(n.id) ? '取消选择' : '选择'">
+          <input type="checkbox" :checked="selectedIds.has(n.id)" @change="toggleSelect(n.id)" @click.stop />
+        </label>
         <div class="nc-top">
           <span class="tag tag-purple">{{ n.course }}</span>
           <span class="tag" :class="statusTag[n.status]">
@@ -191,11 +311,18 @@ async function retryNote(n: ClassNote) {
     </div>
 
     <!-- 空态 -->
-    <div v-else class="empty-state">
+    <div v-else-if="filtered.length" class="empty-state">
       <div class="empty-ico"><AppIcon name="book" :size="26" /></div>
       <p class="h4">没有匹配的纪要</p>
       <p class="text-sm muted">到「课堂纪要」工作台上传材料，生成第一份课堂纪要吧</p>
       <router-link to="/studio" class="btn btn-primary" style="margin-top: 14px"><AppIcon name="spark" :size="14" /> 前往工作台</router-link>
+    </div>
+
+    <!-- 分页条 -->
+    <div v-if="filtered.length" class="pager-bar">
+      <button class="pager-btn" type="button" :disabled="currentPage <= 1" @click="currentPage--">‹ 上一页</button>
+      <span class="pager-info">第 {{ currentPage }} / {{ pageCount }} 页 · 共 {{ filtered.length }} 份</span>
+      <button class="pager-btn" type="button" :disabled="currentPage >= pageCount" @click="currentPage++">下一页 ›</button>
     </div>
 
     <!-- 删除确认弹窗 -->
@@ -378,3 +505,18 @@ async function retryNote(n: ClassNote) {
   .search-box { width: 100%; }
 }
 </style>
+
+/* 分页与批量操作 */
+.page-size-select { width: 128px; }
+.batch-bar { display: flex; align-items: center; gap: 10px; background: var(--brand-soft, #f2f0ff); border: 1px solid var(--brand, #5645d4); border-radius: 12px; padding: 10px 16px; margin-bottom: 14px; flex-wrap: wrap; }
+.batch-count { font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); margin-right: 4px; }
+.pager-bar { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 22px; }
+.pager-btn { border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--ink, #1f2937); border-radius: 10px; padding: 8px 16px; font-size: 13px; cursor: pointer; transition: all 0.15s ease; }
+.pager-btn:hover:not(:disabled) { border-color: var(--brand, #5645d4); color: var(--brand, #5645d4); }
+.pager-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.pager-info { font-size: 13px; color: var(--ink-2, #6b7280); font-variant-numeric: tabular-nums; }
+.note-card { position: relative; }
+.note-card.selected { border-color: var(--brand, #5645d4); box-shadow: 0 0 0 1.5px var(--brand, #5645d4) inset; }
+.nc-check { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; }
+.nc-check input { width: 17px; height: 17px; accent-color: var(--brand, #5645d4); cursor: pointer; }
+
