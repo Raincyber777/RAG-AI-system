@@ -575,17 +575,26 @@ export function askQuestion(
   images?: File[],
   docs?: File[],
 ) {
-  if (sid && /^\d+$/.test(sid)) ensureNoteSession(sid)
+  // 确定性保证：提问必须落在真实会话上——没有就现场建（自由对话），并把它设为当前会话
+  let useSid = sid
+  if (!useSid || !qaSessions.value.some((x) => x.id === useSid)) {
+    createSession()
+    useSid = activeSessionId.value
+  }
+  if (/^\d+$/.test(useSid)) ensureNoteSession(useSid)
   // 用户消息入库 + 附件回显 + 首条提问自愈标题（原各表面 send 的职责并入引擎）
-  messagesFor(sid).push({
+  messagesFor(useSid).push({
     id: 'u' + Date.now(),
     role: 'user',
     content: text,
     attachments: attachments.length ? (attachments.map((a) => ({ id: a.id, name: a.name, kind: a.kind, size: a.size, preview: a.preview })) as ChatAttachment[]) : undefined,
     time: now(),
   })
-  const cur = qaSessions.value.find((x) => x.id === sid)
+  const cur = qaSessions.value.find((x) => x.id === useSid)
   if (cur && cur.title === '新的对话') cur.title = text.replace(/（引用[^」]*」）/, '').slice(0, 18)
+  // 最后说话的会话即当前会话：/qa 恢复时从此处继续
+  activeSessionId.value = useSid
+  return useSid
   const t = reactive({
     sid,
     phase: 'typing',
@@ -604,11 +613,11 @@ export function askQuestion(
     lastMoveAt: Date.now(),
     timer: null,
   }) as AskTask
-  askTasks.set(sid, t)
+  askTasks.set(useSid, t)
   runStages(t)
   requestScroll()
   if (isGuest.value) return
-  t.promise = streamAsk(noteId ?? activeSession.value?.noteId ?? null, text, t.buf, sid || undefined,
+  t.promise = streamAsk(noteId ?? activeSession.value?.noteId ?? null, text, t.buf, useSid || undefined,
       (stage, round) => onTaskStatus(t, stage, round), images, docs, t.abort.signal,
       (data) => onTaskTrace(t, data))
     .then((record) => {
