@@ -441,10 +441,7 @@ void demo
     <!-- 右侧聊天窗口 -->
     <section class="chat-main">
       <div class="chat-head">
-        <template v-if="activeSession">
-          <span class="head-title ellipsis">{{ activeSession.title }}</span>
-        </template>
-        <span v-else class="head-title muted">选择左侧对话开始追问</span>
+        <span class="head-title ellipsis">{{ activeSession?.title || '' }}</span>
       </div>
 
       <!-- 消息区 -->
@@ -456,15 +453,18 @@ void demo
             <div class="welcome-logo"><SparkMark :size="36" /></div>
             <h2 class="h2">{{ hasNotes ? '针对课堂内容，想问点什么？' : '有问题，尽管问' }}</h2>
             <p class="text-md muted">{{ hasNotes ? '回答基于课堂纪要、转写稿与板书生成，每句话都能溯源到录音时间点或图片。' : '还没上传课堂资料也没关系：回答结合全网资料生成，并标注来源与依据。' }}</p>
+            <div class="sug-head">
+              <span class="sug-head-label">试试这样问</span>
+              <button class="sug-refresh" type="button" title="换一批推荐" @click="engine.resampleSuggestions()">
+                <AppIcon name="refresh" :size="12" /> 换一批
+              </button>
+            </div>
             <div class="sug-grid">
               <button v-for="q in shownSuggestions" :key="q" class="sug-card" @click="suggestionClick(q)">
                 <AppIcon name="chat" :size="15" />
                 {{ q }}
               </button>
             </div>
-            <button class="sug-refresh" type="button" title="换一批推荐" @click="engine.resampleSuggestions()">
-              <AppIcon name="refresh" :size="13" /> 换一批
-            </button>
             <router-link to="/guide" class="welcome-guide">
               <AppIcon name="star" :size="13" />   第一次使用？查看使用说明 →
             </router-link>
@@ -1246,6 +1246,9 @@ void demo
 </style>
 
 <style scoped>
-.sug-refresh { margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--ink-2, #4b5563); border-radius: 10px; padding: 7px 14px; font-size: 12.5px; cursor: pointer; transition: all 0.15s ease; }
+.sug-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 22px; margin-bottom: 10px; }
+.sug-head-label { font-size: 13px; font-weight: 700; color: var(--ink-2, #374151); }
+.sug-refresh { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--ink-2, #4b5563); border-radius: 9px; padding: 5px 12px; font-size: 12px; cursor: pointer; transition: all 0.15s ease; }
+.sug-refresh:hover { color: var(--brand, #5645d4); border-color: var(--brand, #5645d4); }
 .sug-refresh:hover { color: var(--brand, #5645d4); border-color: var(--brand, #5645d4); }
 </style>

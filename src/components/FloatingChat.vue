@@ -558,3 +558,4 @@ interface FloatMsg {
 .fc-resample { border: 1px solid var(--line, #d1d5db); background: #fff; color: var(--ink-2, #4b5563); border-radius: 9px; padding: 5px 10px; font-size: 11px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
 .fc-resample:hover { color: var(--ink, #1f2937); border-color: var(--ink-2, #6b7280); }
 </style>
+

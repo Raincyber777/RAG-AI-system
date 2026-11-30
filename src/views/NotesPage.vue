@@ -62,15 +62,15 @@ const filtered = computed(() => {
 })
 
 // ---------- 分页（6/12/18 每页） ----------
-const pageSize = ref('6')
+const pageSizeNum = ref(6)
 const currentPage = ref(1)
 const paged = computed(() => {
-  const size = Number(pageSize.value) || 6
+  const size = pageSizeNum.value
   const start = (currentPage.value - 1) * size
   return filtered.value.slice(start, start + size)
 })
-const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / (Number(pageSize.value) || 6))))
-watch([search, filter, courseFilter, pageSize], () => { currentPage.value = 1 })
+const pageCount = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSizeNum.value)))
+watch([search, filter, courseFilter, pageSizeNum], () => { currentPage.value = 1 })
 
 // ---------- 批量选择 / 批量删除 / 批量导出（仅已完成纪要可导出） ----------
 const selectedIds = ref(new Set<string>())
@@ -249,20 +249,19 @@ async function retryNote(n: ClassNote) {
           <AppIcon name="search" :size="15" />
           <input v-model="search" class="search-input" placeholder="搜索课堂主题 / 课程名" />
         </div>
-        <AppSelect v-model="pageSize" :options="[{ label: '每页 6 条', value: '6' }, { label: '每页 12 条', value: '12' }, { label: '每页 18 条', value: '18' }]" class="page-size-select" aria-label="每页条数" />
       </div>
     </div>
 
     <!-- 批量操作条（有选中才出现） -->
     <div v-if="selectedIds.size" class="batch-bar">
       <span class="batch-count">已选 {{ selectedIds.size }} 份（可导出：{{ selectedDoneNotes.length }} 份已完成）</span>
-      <button class="btn btn-primary btn-sm" type="button" :disabled="batchBusy || !selectedDoneNotes.length" @click="batchExport">
-        <AppIcon name="download" :size="13" /> 批量导出
-      </button>
-      <button class="btn btn-danger btn-sm" type="button" :disabled="batchBusy" @click="batchDelete">
-        <AppIcon name="trash" :size="13" /> 批量删除
-      </button>
-      <button class="btn btn-secondary btn-sm" type="button" @click="clearSelection">取消选择</button>
+      <el-button type="primary" size="small" :disabled="batchBusy || !selectedDoneNotes.length" @click="batchExport">
+        批量导出
+      </el-button>
+      <el-button type="danger" size="small" plain :disabled="batchBusy" @click="batchDelete">
+        批量删除
+      </el-button>
+      <el-button size="small" @click="clearSelection">取消选择</el-button>
     </div>
 
     <!-- 卡片列表 -->
@@ -318,11 +317,16 @@ async function retryNote(n: ClassNote) {
       <router-link to="/studio" class="btn btn-primary" style="margin-top: 14px"><AppIcon name="spark" :size="14" /> 前往工作台</router-link>
     </div>
 
-    <!-- 分页条 -->
+    <!-- 分页条（Element） -->
     <div v-if="filtered.length" class="pager-bar">
-      <button class="pager-btn" type="button" :disabled="currentPage <= 1" @click="currentPage--">‹ 上一页</button>
-      <span class="pager-info">第 {{ currentPage }} / {{ pageCount }} 页 · 共 {{ filtered.length }} 份</span>
-      <button class="pager-btn" type="button" :disabled="currentPage >= pageCount" @click="currentPage++">下一页 ›</button>
+      <el-pagination
+        v-model:current-page="currentPage"
+        v-model:page-size="pageSizeNum"
+        :page-sizes="[6, 12, 18]"
+        :total="filtered.length"
+        layout="total, sizes, prev, pager, next"
+        background
+      />
     </div>
 
     <!-- 删除确认弹窗 -->
@@ -507,14 +511,9 @@ async function retryNote(n: ClassNote) {
 </style>
 
 /* 分页与批量操作 */
-.page-size-select { width: 128px; }
 .batch-bar { display: flex; align-items: center; gap: 10px; background: var(--brand-soft, #f2f0ff); border: 1px solid var(--brand, #5645d4); border-radius: 12px; padding: 10px 16px; margin-bottom: 14px; flex-wrap: wrap; }
 .batch-count { font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); margin-right: 4px; }
-.pager-bar { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 22px; }
-.pager-btn { border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--ink, #1f2937); border-radius: 10px; padding: 8px 16px; font-size: 13px; cursor: pointer; transition: all 0.15s ease; }
-.pager-btn:hover:not(:disabled) { border-color: var(--brand, #5645d4); color: var(--brand, #5645d4); }
-.pager-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-.pager-info { font-size: 13px; color: var(--ink-2, #6b7280); font-variant-numeric: tabular-nums; }
+.pager-bar { display: flex; justify-content: center; margin-top: 22px; }
 .note-card { position: relative; }
 .note-card.selected { border-color: var(--brand, #5645d4); box-shadow: 0 0 0 1.5px var(--brand, #5645d4) inset; }
 .nc-check { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; }
