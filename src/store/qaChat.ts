@@ -113,6 +113,16 @@ export const healthTip = ref('')
 export const personalized = ref<string[] | null>(null)
 export const scrollTick = ref(0)
 
+// 只读调试钩子（跨表面同步排障用；生产可保留，体积可忽略）
+if (typeof window !== 'undefined') {
+  (window as any).__qaChat = {
+    get sessions() { return qaSessions.value.map((s) => ({ id: s.id, title: s.title.slice(0, 24), noteId: s.noteId, pinned: !!s.pinned })) },
+    get active() { return activeSessionId.value },
+    get tasks() { return Array.from(askTasks.keys()) },
+    get msgCounts() { return Object.fromEntries(Object.entries(messageStore).map(([k, v]) => [k, v.length])) },
+  }
+}
+
 // ---------- 待发附件（双表面共享；图片/文档，≤8 个） ----------
 export const MAX_ATTACH = 8
 export const attachments = ref<ChatAttachment[]>([])
