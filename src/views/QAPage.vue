@@ -466,7 +466,7 @@ void demo
               <AppIcon name="refresh" :size="13" /> 换一批
             </button>
             <router-link to="/guide" class="welcome-guide">
-              <AppIcon name="star" :size="13" /> 第一次使用？查看使用说明 →
+              <AppIcon name="star" :size="13" />   第一次使用？查看使用说明 →
             </router-link>
           </div>
 
