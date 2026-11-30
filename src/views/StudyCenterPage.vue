@@ -745,14 +745,14 @@ onBeforeUnmount(() => {
     </Transition>
 
     <!-- 课表备份弹窗：查看 / 使用 / 重命名 / 删除 -->
-    <el-dialog v-model="backupsDialog" title="课表备份" width="820px">
+    <el-dialog v-model="backupsDialog" title="课表备份" width="720px">
       <div v-if="backupsLoading" class="text-caption">加载中…</div>
       <div v-else-if="!backups.length" class="text-caption">还没有备份。点「备份课表」把当前课表存一份。</div>
       <div v-else class="backup-list">
         <div v-for="b in backups" :key="b.id" class="backup-row">
           <div class="backup-info">
             <div class="backup-name">{{ b.name }}</div>
-            <div class="text-caption">{{ fmtTime(b.created_at) }} · {{ b.row_count }} 行 × {{ b.headers.length }} 列</div>
+            <div class="backup-meta">{{ fmtTime(b.created_at) }} · {{ b.row_count }} 行 × {{ b.headers.length }} 列</div>
           </div>
           <div class="backup-actions">
             <el-button type="primary" size="small" plain @click="useBackup(b.id)">使用</el-button>

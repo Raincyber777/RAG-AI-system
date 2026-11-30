@@ -356,3 +356,18 @@ input[type='range']::-webkit-slider-thumb {
     scroll-behavior: auto !important;
   }
 }
+
+/* Element Plus 控件边框统一：默认中性灰、聚焦品牌蓝（单环全覆盖，压掉紫色残留双层框） */
+.el-select__wrapper,
+.el-input__wrapper,
+.el-textarea__inner {
+  --el-border-color: #dcdfe6;
+  --el-border-color-hover: #c0c4cc;
+  --el-border-color-focus: #409eff;
+}
+.el-select__wrapper.is-focused,
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus {
+  box-shadow: 0 0 0 1px #409eff inset !important;
+}
+.el-select__wrapper { border-radius: 10px; }
