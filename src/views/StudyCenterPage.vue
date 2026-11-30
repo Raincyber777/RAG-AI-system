@@ -77,7 +77,9 @@ function saveGridDraft() {
   localStorage.setItem('grid-draft', JSON.stringify({ headers: grid.headers, rows: grid.rows }))
 }
 
-async function saveGrid() {
+const autoSavedAt = ref('')
+
+async function saveGrid(silent = true) {
   normalizeGrid()
   gridSaving.value = true
   try {
@@ -86,13 +88,23 @@ async function saveGrid() {
     grid.rows = res.grid.rows
     localStorage.removeItem('grid-draft')
     gridDirty.value = false
-    ElMessage.success('课表已保存')
+    autoSavedAt.value = new Date().toLocaleTimeString('zh-CN', { hour12: false })
   } catch {
-    ElMessage.error('保存失败，请稍后再试')
+    if (!silent) ElMessage.error('保存失败，请稍后再试')
   } finally {
     gridSaving.value = false
   }
 }
+
+// 自动保存：编辑停止 0.9 秒后静默落库（刷新原样恢复）；备份作为命名快照
+let autoSaveTimer: number | null = null
+watch(grid, () => {
+  if (gridLoading.value) return
+  gridDirty.value = true
+  saveGridDraft()
+  if (autoSaveTimer) window.clearTimeout(autoSaveTimer)
+  autoSaveTimer = window.setTimeout(() => { void saveGrid(true) }, 900)
+}, { deep: true })
 
 async function loadGrid() {
   gridLoading.value = true
@@ -108,7 +120,7 @@ async function loadGrid() {
       if (draft?.headers?.length) {
         grid.headers = draft.headers
         grid.rows = draft.rows
-        gridDirty.value = true // 有未保存的本地修改
+        gridDirty.value = true // 有未保存的本地修改（自动保存会落库）
       }
     } catch {
       /* 草稿损坏忽略 */
@@ -559,9 +571,6 @@ onBeforeUnmount(() => {
                 导入 Excel
               </button>
             </el-upload>
-            <button class="btn btn-primary btn-sm" type="button" :disabled="gridSaving" @click="saveGrid">
-              {{ gridSaving ? '保存中…' : '保存课表' }}
-            </button>
             <button class="btn btn-secondary btn-sm" type="button" @click="createBackup">备份课表</button>
             <button class="btn btn-secondary btn-sm" type="button" @click="openBackups">查看备份</button>
             <button class="btn btn-secondary btn-sm" type="button" @click="addGridRow">＋ 添加行</button>
@@ -593,7 +602,7 @@ onBeforeUnmount(() => {
             </tbody>
           </table>
         </div>
-        <p class="text-caption mt-sm">保存后，「生成计划」里的 AI 会直接读这张表来排时间。</p>
+        <p class="text-caption mt-sm">修改后自动保存{{ autoSavedAt ? `（已自动保存 ${autoSavedAt}）` : '' }}；「生成计划」里的 AI 会直接读这张表来排时间。</p>
       </section>
 
       <!-- ======== 学习计划：已生成计划库 ======== -->

@@ -356,13 +356,3 @@ input[type='range']::-webkit-slider-thumb {
     scroll-behavior: auto !important;
   }
 }
-
-/* Element Plus 组件与站点主题统一：焦点态全覆盖（inset 阴影贴满圆角，不再露蓝边缺口） */
-.el-select__wrapper.is-focused,
-.el-select__wrapper.is-hovering:not(.is-focused),
-.el-input__wrapper.is-focus,
-.el-input__wrapper:hover,
-.el-textarea__inner:focus {
-  box-shadow: 0 0 0 1px var(--primary, #5645d4) inset !important;
-}
-.el-select__wrapper, .el-input__wrapper { border-radius: 10px; }
