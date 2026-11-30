@@ -9,12 +9,15 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
 import * as engine from '@/store/qaChat'
 import type { ChatMessage } from '@/mock/data'
 import { UPLOAD_ACCEPT } from '@/utils/uploadFormats'
 
 const route = useRoute()
+// 智能问答页本体已提供完整界面：该路由下隐藏悬浮球（状态/位置不重置，切回来原样）
+const hidden = computed(() => route.path === '/qa')
 const open = ref(false)
 const listRef = ref<HTMLElement | null>(null)
 const ballRef = ref<HTMLElement | null>(null)
@@ -242,33 +245,21 @@ function toggleVoice() {
 }
 
 // 附件（与问答页同一份 store 附件；菜单/文件输入为本表面私有）
-const attachMenuOpen = ref(false)
 const attachInput = ref<HTMLInputElement>()
 const attachAccept = ref('')
 const attachments = engine.attachments
 
-function toggleAttachMenu() {
-  attachMenuOpen.value = !attachMenuOpen.value
-}
-function pickAttach(kind: 'image' | 'doc') {
+function pickAttach() {
   if (attachments.value.length >= engine.MAX_ATTACH) {
     engine.flashAttachTip(`最多同时上传 ${engine.MAX_ATTACH} 个文件，请先移除部分附件`)
-    attachMenuOpen.value = false
     return
   }
-  attachAccept.value = UPLOAD_ACCEPT[kind]
-  attachMenuOpen.value = false
   nextTick(() => attachInput.value?.click())
 }
 function onAttachChange(e: Event) {
   engine.handleAttachFiles((e.target as HTMLInputElement).files)
   ;(e.target as HTMLInputElement).value = ''
 }
-function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') attachMenuOpen.value = false
-}
-onMounted(() => document.addEventListener('keydown', onKey))
-onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 
 async function send() {
   const text = input.value.trim()
@@ -294,9 +285,16 @@ function newSession() {
   engine.requestScroll()
 }
 
-function removeSession(id: string) {
+async function removeSession(id: string) {
   const s = engine.qaSessions.value.find((x) => x.id === id)
-  if (s) engine.removeSession(s)
+  if (!s) return
+  try {
+    await ElMessageBox.confirm('删除后不可恢复，确定删除这条对话吗？', '删除对话', {
+      confirmButtonText: '删除', cancelButtonText: '取消', type: 'warning',
+    })
+  } catch { return }
+  engine.removeSession(s)
+  ElMessage.success('已删除')
 }
 
 // 消息渲染（正文复用问答页 renderAnswer：引用上标 + 来源说明分区）
@@ -337,7 +335,6 @@ async function downloadFile(m: ChatMessage) {
 }
 
 onBeforeUnmount(() => {
-  document.removeEventListener('keydown', onKey)
 })
 
 interface FloatMsg {
@@ -348,7 +345,7 @@ interface FloatMsg {
 </script>
 
 <template>
-  <div class="float-chat">
+  <div v-if="!hidden" class="float-chat">
     <!-- 面板：会话抽屉 + 消息区 + 全功能 composer -->
     <Transition name="fc-panel">
       <div v-if="open" class="fc-panel" :style="panelStyle">
@@ -426,6 +423,11 @@ interface FloatMsg {
           </div>
         </div>
 
+        <!-- 语音聆听状态条 -->
+        <div v-if="listening" class="fc-listen">
+          <span class="fc-listen-dot"></span> 正在聆听，请说话…
+        </div>
+
         <!-- 引用条 -->
         <div v-if="engine.quoteMsg.value" class="fc-quote">
           引用「{{ (engine.quoteMsg.value?.content || '').slice(0, 24) }}…」
@@ -435,7 +437,7 @@ interface FloatMsg {
         <!-- Composer：附件 / 语音 / 输入 / 停止 -->
         <div class="fc-composer">
           <div class="fc-tools">
-            <button class="fc-tool" type="button" :title="'附件（图片 / 文档）'" @click="toggleAttachMenu">
+            <button class="fc-tool" type="button" title="附件（图片 / 文档）" @click="pickAttach">
               <AppIcon name="paperclip" :size="15" />
             </button>
             <button class="fc-tool" :class="{ listening }" type="button" :title="listening ? '停止语音' : '语音输入'" @click="toggleVoice">
@@ -484,20 +486,21 @@ interface FloatMsg {
 
 <style scoped>
 .float-chat { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
-.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: #1f2937; box-shadow: 0 6px 18px rgba(17, 24, 39, 0.28); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
+.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: linear-gradient(135deg, #5645d4, #7b3ff2); box-shadow: 0 8px 24px rgba(86, 69, 212, 0.4); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
 .fc-ball:active { cursor: grabbing; }
 .fc-ball.snapped { opacity: 0.92; }
 .fc-ball.animating { transition: left 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), top 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), opacity 0.3s ease; }
-.fc-ball:hover { box-shadow: 0 10px 24px rgba(17, 24, 39, 0.36); }
+.fc-ball:hover { box-shadow: 0 12px 28px rgba(86, 69, 212, 0.5); }
 .fc-panel { position: fixed; width: 420px; background: #fff; border-radius: 16px; border: 1px solid var(--line, #e5e7eb); box-shadow: 0 18px 48px rgba(17, 24, 39, 0.16); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
-.fc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #fff; border-bottom: 1px solid var(--line, #e5e7eb); }
-.fc-title { font-size: 13.5px; font-weight: 700; color: var(--ink, #1f2937); }
-.fc-sub { flex: 1; font-size: 11px; color: var(--ink-2, #9ca3af); text-align: right; }
-.fc-icon-btn { background: transparent; border: none; color: var(--ink-2, #4b5563); width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.fc-icon-btn:hover { background: var(--bg-soft, #f3f4f6); }
+.fc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; }
+.fc-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+.fc-sub { flex: 1; font-size: 11px; opacity: 0.85; text-align: right; }
+.fc-icon-btn { background: rgba(255, 255, 255, 0.18); border: none; color: #fff; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.fc-icon-btn:hover { background: rgba(255, 255, 255, 0.3); }
 .fc-body { flex: 1; display: flex; min-height: 0; }
 .fc-drawer { width: 132px; border-right: 1px solid var(--line, #e5e7eb); background: var(--bg-soft, #f7f7f5); display: flex; flex-direction: column; padding: 8px; }
-.fc-new { display: flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid var(--line, #d1d5db); background: #fff; color: var(--ink, #1f2937); border-radius: 9px; padding: 7px 8px; font-size: 12px; font-weight: 600; cursor: pointer; margin-bottom: 8px; }
+.fc-new { display: flex; align-items: center; justify-content: center; gap: 5px; border: none; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; border-radius: 9px; padding: 8px 8px; font-size: 12px; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
+.fc-new:hover { opacity: 0.9; }
 .fc-new:hover { border-color: var(--ink, #1f2937); }
 .fc-sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
 .fc-group-label { font-size: 10px; color: var(--ink-2, #9ca3af); text-transform: uppercase; margin: 6px 4px 2px; }
@@ -527,18 +530,21 @@ interface FloatMsg {
 .fc-file span { flex: 1; min-width: 0; }
 .fc-file button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--ink, #1f2937); background: #1f2937; color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 11px; cursor: pointer; }
 .fc-file button:disabled { opacity: 0.6; }
+.fc-listen { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 8px 12px; background: var(--brand-soft, #f2f0ff); border-radius: 10px; font-size: 12px; color: var(--brand, #5645d4); font-weight: 600; }
+.fc-listen-dot { width: 8px; height: 8px; border-radius: 50%; background: #7b3ff2; animation: fc-pulse 1.2s ease-in-out infinite; }
 .fc-quote { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 7px 10px; background: #fff; border-left: 3px solid var(--ink-2, #6b7280); border-radius: 8px; font-size: 12px; color: var(--ink-2, #4b5563); }
 .fc-quote button { margin-left: auto; border: none; background: transparent; cursor: pointer; color: var(--ink-2, #6b7280); display: flex; }
 .fc-composer { border-top: 1px solid var(--line, #e5e7eb); background: #fff; padding: 8px 10px 10px; }
 .fc-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; min-height: 18px; }
 .fc-tool { border: none; background: transparent; color: var(--ink-2, #4b5563); width: 28px; height: 28px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.fc-tool:hover, .fc-tool.listening { background: var(--bg-soft, #f3f4f6); color: var(--ink, #1f2937); }
+.fc-tool:hover, .fc-tool.listening { background: var(--brand-soft, #f2f0ff); color: var(--brand, #5645d4); }
+.fc-tool.listening { color: #7b3ff2; }
 .fc-tool.listening { animation: fc-pulse 1.4s ease-in-out infinite; }
 .fc-attach-tip { font-size: 11px; color: var(--ink-2, #6b7280); }
 .fc-input-row { display: flex; gap: 8px; }
 .fc-text { flex: 1; resize: none; border: 1px solid var(--line, #d1d5db); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-family: inherit; line-height: 1.5; outline: none; }
 .fc-text:focus { border-color: var(--ink, #1f2937); }
-.fc-send { width: 38px; height: 38px; border-radius: 12px; border: none; background: #1f2937; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.fc-send { width: 38px; height: 38px; border-radius: 12px; border: none; background: linear-gradient(135deg, #5645d4, #7b3ff2); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fc-send:disabled { opacity: 0.4; cursor: not-allowed; }
 .fc-send.stop { background: var(--danger, #dc2626); }
 .fc-panel-enter-active, .fc-panel-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }

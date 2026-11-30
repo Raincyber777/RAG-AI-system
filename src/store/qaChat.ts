@@ -211,7 +211,7 @@ function loadFreeSessions(): QaSession[] {
 }
 
 function persistFreeSessions() {
-  localStorage.setItem(`zy_qa_sessions:${uidKey()}`, JSON.stringify(qaSessions.value.filter((s) => !s.noteId)))
+  localStorage.setItem(`zy_qa_sessions:${uidKey()}`, JSON.stringify(qaSessions.value.filter((s) => !s.noteId && !isEmptyNew(s))))
 }
 
 watch(qaSessions, persistFreeSessions, { deep: true })
@@ -267,17 +267,19 @@ async function syncNoteSessions() {
   } catch { /* 目录拉取失败不阻塞页面 */ }
 }
 
+const isEmptyNew = (s: QaSession) => s.title === '新的对话' && !(messageStore[s.id]?.length)
+
 export const sessionGroups = computed(() => {
   const q = sessionSearch.value.trim()
   const match = (s: QaSession) => (s.noteId ? noteSessionTitle(s.noteId, s.title) : s.title).includes(q)
   const groups: { label: string; items: QaSession[] }[] = []
   const pinned = qaSessions.value
-    .filter((s) => s.pinned && match(s))
+    .filter((s) => s.pinned && match(s) && !isEmptyNew(s))
     .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
   if (pinned.length) groups.push({ label: '置顶', items: pinned })
   for (const g of ['今天', '昨天', '更早'] as const) {
     const items = qaSessions.value
-      .filter((s) => !s.pinned && match(s) && groupOf(s) === g)
+      .filter((s) => !s.pinned && match(s) && groupOf(s) === g && !isEmptyNew(s))
       .map((s) => (s.noteId ? { ...s, title: noteSessionTitle(s.noteId, s.title) } : s))
     if (items.length) groups.push({ label: g, items })
   }
@@ -285,6 +287,13 @@ export const sessionGroups = computed(() => {
 })
 
 export function createSession() {
+  // 已有未发言的「新的对话」空会话：直接切过去，不无限新增
+  const empty = qaSessions.value.find((s) => s.title === '新的对话' && !(messageStore[s.id]?.length))
+  if (empty) {
+    activeSessionId.value = empty.id
+    messagesFor(empty.id)
+    return
+  }
   const s: QaSession = { id: 'qa' + Date.now(), title: '新的对话' }
   qaSessions.value.unshift(s)
   activeSessionId.value = s.id
