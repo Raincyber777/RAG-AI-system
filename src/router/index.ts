@@ -17,6 +17,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: () => import('@/views/AuthBookPage.vue') },
+    { path: '/nebula', name: 'nebula', component: () => import('@/views/NebulaDemoPage.vue') },
     {
       path: '/',
       component: () => import('@/layouts/AppLayout.vue'),
@@ -115,6 +116,8 @@ router.beforeEach((to) => {
   // 着陆页是进站门禁：每次落场都清空本地残留会话，进站一律要求重新登录（2026-10-26）
   // （?logout=1 分支上方已清过；此处覆盖「带着旧 token 直接进站」的场景）
   if (to.name === 'login') clearLocalSession()
+  // 星云导航 Demo：公开演示路由，不进登录门禁
+  if (to.name === 'nebula') return true
   const authed = !!localStorage.getItem('zy_token') || !!localStorage.getItem('zy_guest')
   if (!authed && to.name !== 'login') return { name: 'login' }
   return true
