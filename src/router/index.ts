@@ -16,7 +16,7 @@ import { acceptUserSso, clearLocalSession, remoteLogoutCleanup } from '@/store/a
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', name: 'login', component: () => import('@/views/LoginPage.vue') },
+    { path: '/login', name: 'login', component: () => import('@/views/AuthBookPage.vue') },
     {
       path: '/',
       component: () => import('@/layouts/AppLayout.vue'),
