@@ -8,8 +8,8 @@ export interface NebulaNode {
 }
 
 export const NAV_NODES: NebulaNode[] = [
-  { name: 'studio', label: '课堂纪要', pos: [-16, 3, -8], route: '/studio', auth: true },
-  { name: 'qa', label: '智能问答', pos: [14, 5, -12], route: '/qa' },
-  { name: 'notes', label: '我的纪要', pos: [-8, -4, -16], route: '/notes', auth: true },
-  { name: 'dashboard', label: '数据看板', pos: [12, -3, -2], route: '/dashboard', auth: true },
+  { name: 'studio', label: '课堂纪要', pos: [-55, 22, -10], route: '/studio', auth: true },
+  { name: 'qa', label: '智能问答', pos: [58, 26, -25], route: '/qa' },
+  { name: 'notes', label: '我的纪要', pos: [-48, -28, 15], route: '/notes', auth: true },
+  { name: 'dashboard', label: '数据看板', pos: [52, -24, -5], route: '/dashboard', auth: true },
 ]
