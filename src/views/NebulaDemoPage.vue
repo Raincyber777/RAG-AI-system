@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
       <span class="nv-brand-tag">Demo</span>
     </header>
 
-    <div class="nv-hint">移动鼠标环视星域 · 点击星球进入页面</div>
+    <div class="nv-hint">移动鼠标环视星域 · 拖拽旋转 · 点击星球进入页面</div>
 
     <Transition name="nv-fade">
       <section v-if="active" class="nv-panel">
@@ -80,29 +80,32 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #140f22; }
+.nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #0a1628; }
+@media (pointer: fine) {
+  .nebula-page, .nebula-page * { cursor: none !important; }
+}
 .nv-host { position: absolute; inset: 0; }
 .nv-brand { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 18px 26px; z-index: 5; }
-.nv-brand-name { font-size: 14px; font-weight: 700; color: #e8e6f5; letter-spacing: 0.04em; }
-.nv-brand-tag { font-size: 11px; color: #b3a6ff; border: 1px solid rgba(179, 166, 255, 0.4); border-radius: 999px; padding: 1px 9px; }
-.nv-hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 12.5px; color: rgba(226, 222, 245, 0.55); letter-spacing: 0.12em; z-index: 5; pointer-events: none; }
+.nv-brand-name { font-size: 14px; font-weight: 700; color: #dcedf5; letter-spacing: 0.04em; }
+.nv-brand-tag { font-size: 11px; color: #4dd0e1; border: 1px solid rgba(77, 208, 225, 0.45); border-radius: 999px; padding: 1px 9px; }
+.nv-hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 12.5px; color: rgba(190, 224, 238, 0.5); letter-spacing: 0.12em; z-index: 5; pointer-events: none; }
 
 .nv-panel {
   position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); z-index: 6;
   width: min(380px, 86vw); box-sizing: border-box; padding: 28px 30px;
-  background: rgba(24, 18, 48, 0.78); border: 1px solid rgba(167, 139, 250, 0.35);
+  background: rgba(8, 26, 44, 0.78); border: 1px solid rgba(77, 208, 225, 0.35);
   border-radius: 18px; backdrop-filter: blur(10px);
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
 }
-.nv-panel-tag { font-size: 11px; letter-spacing: 0.28em; color: #a78bfa; margin: 0 0 10px; }
+.nv-panel-tag { font-size: 11px; letter-spacing: 0.28em; color: #4dd0e1; margin: 0 0 10px; }
 .nv-panel-title { font-family: 'Noto Serif SC', 'STZhongsong', 'SimSun', serif; font-size: 26px; font-weight: 900; color: #fff; margin: 0 0 6px; }
-.nv-panel-route { font-size: 12.5px; color: #9d92c9; margin: 0 0 14px; font-family: Consolas, monospace; }
-.nv-panel-desc { font-size: 13px; line-height: 1.8; color: rgba(226, 222, 245, 0.75); margin: 0 0 20px; }
+.nv-panel-route { font-size: 12.5px; color: #6f9db0; margin: 0 0 14px; font-family: Consolas, monospace; }
+.nv-panel-desc { font-size: 13px; line-height: 1.8; color: rgba(205, 233, 243, 0.75); margin: 0 0 20px; }
 .nv-back {
-  border: 1px solid rgba(167, 139, 250, 0.55); background: rgba(143, 107, 255, 0.16); color: #d9d0ff;
-  border-radius: 999px; padding: 10px 22px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.18s ease;
+  border: 1px solid rgba(77, 208, 225, 0.55); background: rgba(77, 208, 225, 0.14); color: #d3f1f7;
+  border-radius: 999px; padding: 10px 22px; font-size: 13px; font-weight: 600; transition: all 0.18s ease;
 }
-.nv-back:hover { background: rgba(143, 107, 255, 0.32); }
+.nv-back:hover { background: rgba(77, 208, 225, 0.3); }
 
 .nv-fade-enter-active, .nv-fade-leave-active { transition: opacity 0.45s ease, transform 0.45s ease; }
 .nv-fade-enter-from, .nv-fade-leave-to { opacity: 0; transform: translateY(calc(-50% + 14px)); }
@@ -112,12 +115,21 @@ onBeforeUnmount(() => {
 /* CSS2D 动态元素拿不到 scoped 属性，用全局样式 */
 .nv-label {
   display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 600; color: #cfc9ff; white-space: nowrap;
-  background: rgba(30, 24, 62, 0.6); border: 1px solid rgba(167, 139, 250, 0.3);
+  font-size: 12px; font-weight: 600; color: #cfeaf2; white-space: nowrap;
+  background: rgba(10, 32, 50, 0.62); border: 1px solid rgba(77, 208, 225, 0.32);
   border-radius: 999px; padding: 3px 11px;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
   transition: all 0.15s ease;
-  pointer-events: auto; cursor: pointer; user-select: none;
+  pointer-events: auto; user-select: none;
 }
-.nv-label.on { color: #fff; border-color: rgba(196, 181, 253, 0.85); background: rgba(82, 58, 168, 0.72); box-shadow: 0 0 14px rgba(143, 107, 255, 0.5); }
+.nv-label.on { color: #fff; border-color: rgba(255, 183, 77, 0.85); background: rgba(255, 183, 77, 0.2); box-shadow: 0 0 14px rgba(255, 183, 77, 0.45); }
+
+.nv-cursor {
+  position: fixed; left: 0; top: 0; width: 12px; height: 12px; border-radius: 50%;
+  pointer-events: none; z-index: 9999;
+  background: radial-gradient(circle, #ffffff 0%, #7fdbf0 42%, rgba(77, 208, 225, 0) 74%);
+  box-shadow: 0 0 10px rgba(77, 208, 225, 0.9), 0 0 24px rgba(77, 208, 225, 0.45);
+  transition: width 0.15s ease, height 0.15s ease;
+}
+.nv-cursor.big { width: 28px; height: 28px; }
 </style>
