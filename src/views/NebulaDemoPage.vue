@@ -8,6 +8,7 @@ import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import LogoMark from '@/components/LogoMark.vue'
+import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav } from '@/composables/useNebulaNav'
 import { login as authLogin, register as authRegister } from '@/store/auth'
@@ -38,6 +39,8 @@ const codeCountdown = ref(0)
 let codeTimer: ReturnType<typeof setInterval> | null = null
 const authError = ref('')
 const authLoading = ref(false)
+const loginVerified = ref(false)
+const regVerified = ref(false)
 
 const isAuthed = () => !!localStorage.getItem('zy_token') || !!localStorage.getItem('zy_guest')
 
@@ -148,8 +151,12 @@ async function sendCode() {
 async function submitRegister() {
   if (authLoading.value) return
   authError.value = ''
-  if (!regName.value || !regEmail.value || !regPwd.value || !regCode.value) {
+  if (!regName.value || !regPhone.value || !regEmail.value || !regPwd.value || !regCode.value) {
     authError.value = '请填写完整注册信息'
+    return
+  }
+  if (!/^1[3-9]\d{9}$/.test(regPhone.value.trim())) {
+    authError.value = '请填写正确的手机号'
     return
   }
   authLoading.value = true
@@ -162,9 +169,10 @@ async function submitRegister() {
       code: regCode.value.trim(),
       code_channel: 'email' as CodeChannel,
     })
-    ElMessage.success('注册成功，即将进入课堂')
+    ElMessage.success('注册成功，已自动登录')
     closeBubble(false)
-    window.setTimeout(() => router.replace('/studio'), 400)
+    const dashboard = NAV_NODES.find((n) => n.name === 'dashboard')
+    if (dashboard) nav?.focusNode(dashboard, false, 1200)
   } catch (e) {
     authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
   } finally {
@@ -175,6 +183,8 @@ async function submitRegister() {
 function switchTab(t: 'login' | 'register') {
   loginTab.value = t
   authError.value = ''
+  loginVerified.value = false
+  regVerified.value = false
 }
 
 onMounted(() => {
@@ -259,27 +269,36 @@ onBeforeUnmount(() => {
       >
         <button class="bubble-close" type="button" @click="closeBubble()">×</button>
         <div class="form-stack">
-          <form class="f-card" :class="loginTab === 'login' ? 'is-active' : 'is-idle'" @submit.prevent="submitLogin">
-            <h3 class="f-title">登录</h3>
-            <input v-model.trim="loginAccount" class="nv-input" placeholder="邮箱 / 手机号" autocomplete="username" />
-            <input v-model="loginPwd" class="nv-input" type="password" placeholder="密码" autocomplete="current-password" />
-            <p v-if="loginTab === 'login' && authError" class="nv-form-err">{{ authError }}</p>
-            <button class="nv-submit" type="submit" :disabled="authLoading">{{ authLoading ? '登录中…' : '登 录' }}</button>
-          </form>
-          <form class="f-card" :class="loginTab === 'register' ? 'is-active' : 'is-idle'" @submit.prevent="submitRegister">
-            <h3 class="f-title">注册</h3>
-            <input v-model.trim="regName" class="nv-input" placeholder="昵称" autocomplete="nickname" />
-            <input v-model.trim="regEmail" class="nv-input" type="email" placeholder="邮箱（用于接收验证码）" autocomplete="email" />
-            <div class="code-row">
-              <input v-model.trim="regCode" class="nv-input" placeholder="验证码" maxlength="6" />
-              <button class="code-btn" type="button" :disabled="codeSending || codeCountdown > 0" @click="sendCode">
-                {{ codeSending ? '发送中…' : codeCountdown > 0 ? `${codeCountdown}s` : '获取验证码' }}
+          <Transition name="form-slide" mode="out-in">
+            <form v-if="loginTab === 'login'" key="login" class="f-card" @submit.prevent="submitLogin">
+              <h3 class="f-title">登录</h3>
+              <input v-model.trim="loginAccount" class="nv-input" placeholder="邮箱 / 手机号" autocomplete="username" />
+              <input v-model="loginPwd" class="nv-input" type="password" placeholder="密码" autocomplete="current-password" />
+              <SliderCaptcha @verified="loginVerified = true" />
+              <p v-if="loginTab === 'login' && authError" class="nv-form-err">{{ authError }}</p>
+              <button class="nv-submit" type="submit" :disabled="authLoading || !loginVerified">
+                {{ authLoading ? '登录中…' : loginVerified ? '登 录' : '请先完成滑块验证' }}
               </button>
-            </div>
-            <input v-model="regPwd" class="nv-input" type="password" placeholder="设置密码" autocomplete="new-password" />
-            <p v-if="loginTab === 'register' && authError" class="nv-form-err">{{ authError }}</p>
-            <button class="nv-submit" type="submit" :disabled="authLoading">{{ authLoading ? '注册中…' : '注 册' }}</button>
-          </form>
+            </form>
+            <form v-else key="register" class="f-card" @submit.prevent="submitRegister">
+              <h3 class="f-title">注册</h3>
+              <input v-model.trim="regName" class="nv-input" placeholder="昵称" autocomplete="nickname" />
+              <input v-model.trim="regPhone" class="nv-input" type="tel" placeholder="手机号" autocomplete="tel" />
+              <input v-model.trim="regEmail" class="nv-input" type="email" placeholder="邮箱（用于接收验证码）" autocomplete="email" />
+              <div class="code-row">
+                <input v-model.trim="regCode" class="nv-input" placeholder="验证码" maxlength="6" />
+                <button class="code-btn" type="button" :disabled="codeSending || codeCountdown > 0" @click="sendCode">
+                  {{ codeSending ? '发送中…' : codeCountdown > 0 ? `${codeCountdown}s` : '获取验证码' }}
+                </button>
+              </div>
+              <input v-model="regPwd" class="nv-input" type="password" placeholder="设置密码" autocomplete="new-password" />
+              <SliderCaptcha @verified="regVerified = true" />
+              <p v-if="loginTab === 'register' && authError" class="nv-form-err">{{ authError }}</p>
+              <button class="nv-submit" type="submit" :disabled="authLoading || !regVerified">
+                {{ authLoading ? '注册中…' : regVerified ? '注 册' : '请先完成滑块验证' }}
+              </button>
+            </form>
+          </Transition>
         </div>
         <div class="tab-switch">
           <span :class="{ on: loginTab === 'login' }" @click="switchTab('login')">登录</span>
@@ -296,13 +315,15 @@ onBeforeUnmount(() => {
 @media (pointer: fine) {
   .nebula-page, .nebula-page * { cursor: none !important; }
   .nebula-page input, .nebula-page textarea { cursor: text !important; }
+  .nebula-page button, .nebula-page a { cursor: pointer !important; }
+  .nebula-page .slider-track.dragging, .nebula-page .slider-track.dragging * { cursor: grabbing !important; }
 }
 .nv-host { position: absolute; inset: 0; }
 .nv-vignette {
   position: fixed; inset: 0; z-index: 3; pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.5) 100%);
 }
-.nv-brand { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 18px 26px; z-index: 5; }
+.nv-brand { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 18px 26px; z-index: 5; pointer-events: none; }
 .nv-brand-name { font-size: 14px; font-weight: 700; color: #ededed; letter-spacing: 0.04em; }
 .nv-brand-tag { font-size: 11px; color: #ff6b35; border: 1px solid rgba(255, 107, 53, 0.45); border-radius: 999px; padding: 1px 9px; }
 .nv-hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 12.5px; color: rgba(232, 232, 232, 0.4); letter-spacing: 0.12em; z-index: 5; pointer-events: none; }
@@ -351,12 +372,13 @@ onBeforeUnmount(() => {
 .nv-fade-enter-from, .nv-fade-leave-to { opacity: 0; transform: translateY(calc(-50% + 14px)); }
 
 /* ===== 登录气泡 ===== */
-.bubble-anchor { position: absolute; z-index: 7; }
+.bubble-anchor { position: absolute; z-index: 50; pointer-events: none; }
 .login-bubble {
   position: relative; width: 380px; box-sizing: border-box; padding: 32px;
   background: rgba(28, 28, 30, 0.92); backdrop-filter: blur(20px);
   border-radius: 16px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
   transform: scale(0); opacity: 0;
+  pointer-events: auto;
   transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .login-bubble.show { transform: scale(1); opacity: 1; }
@@ -376,15 +398,16 @@ onBeforeUnmount(() => {
 }
 .bubble-close:hover { color: #fff; }
 
-/* ===== 叠层表单 ===== */
-.form-stack { position: relative; perspective: 1200px; min-height: 320px; }
-.f-card {
-  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px;
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1), filter 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-}
+/* ===== 单表单滑动切换 ===== */
+.form-stack { position: relative; min-height: 320px; }
+.f-card { position: relative; display: flex; flex-direction: column; gap: 12px; }
 .f-card.is-active { transform: translateY(0) scale(1) rotateX(0); opacity: 1; filter: blur(0); z-index: 2; }
-.f-card.is-idle { transform: translateY(20px) scale(0.94) rotateX(8deg); opacity: 0.4; filter: blur(2px); z-index: 1; pointer-events: none; }
 .f-title { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: 0.2em; margin: 0 0 2px; }
+.form-slide-enter-active, .form-slide-leave-active {
+  transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1), transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.form-slide-enter-from { opacity: 0; transform: translateX(24px); }
+.form-slide-leave-to { opacity: 0; transform: translateX(-24px); }
 .nv-input {
   width: 100%; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
   padding: 11px 14px; font-size: 13px; color: #ededed; background: rgba(255, 255, 255, 0.04); outline: none;
@@ -428,18 +451,31 @@ onBeforeUnmount(() => {
 .nv-label.on { color: #fff; border-color: rgba(255, 107, 53, 0.85); background: rgba(255, 107, 53, 0.18); box-shadow: 0 0 14px rgba(255, 107, 53, 0.45); }
 
 .nv-cursor {
-  position: fixed; left: 0; top: 0; width: 10px; height: 10px; border-radius: 50%;
-  pointer-events: none; z-index: 99999;
-  background: radial-gradient(circle, #ffffff 0%, #ff6b35 42%, transparent 70%);
-  box-shadow: 0 0 10px #ff6b35, 0 0 20px rgba(255, 107, 53, 0.5);
-  transition: width 0.15s ease, height 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  position: fixed; left: 0; top: 0; width: 24px; height: 24px;
+  pointer-events: none !important; z-index: 99999;
+  transition: opacity 0.2s ease;
 }
-.nv-cursor.big { width: 26px; height: 26px; }
-.nv-cursor.drag {
-  width: 18px; height: 18px;
-  background: radial-gradient(circle, #ffffff 0%, #e8e8e8 42%, transparent 70%);
-  box-shadow: 0 0 10px #e8e8e8, 0 0 22px rgba(232, 232, 232, 0.5);
+.nv-cursor::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
+  background: rgba(255, 255, 255, 0.6); transform: translateY(-50%) rotate(0deg);
+  transition: transform 0.2s ease, background 0.2s ease;
 }
+.nv-cursor::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
+  background: rgba(255, 255, 255, 0.6); transform: translateX(-50%) rotate(0deg);
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+.nv-cursor .dot {
+  position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; border-radius: 50%;
+  background: #ff6b35; box-shadow: 0 0 8px #ff6b35;
+  transform: translate(-50%, -50%);
+  transition: width 0.2s ease, height 0.2s ease;
+}
+.nv-cursor.big::before { transform: translateY(-50%) rotate(45deg); }
+.nv-cursor.big::after { transform: translateX(-50%) rotate(45deg); }
+.nv-cursor.big .dot { width: 8px; height: 8px; }
+.nv-cursor.drag::before, .nv-cursor.drag::after { background: #ff6b35; }
+.nv-cursor.drag .dot { background: #fff; box-shadow: 0 0 8px #fff; }
 @media (hover: none) {
   .nebula-page, .nebula-page * { cursor: auto !important; }
   .nebula-page input, .nebula-page textarea { cursor: text !important; }

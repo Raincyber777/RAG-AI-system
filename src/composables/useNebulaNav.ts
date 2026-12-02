@@ -308,6 +308,9 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   if (!isMobile) {
     cursorEl = document.createElement('div')
     cursorEl.className = 'nv-cursor'
+    const dot = document.createElement('i')
+    dot.className = 'dot'
+    cursorEl.appendChild(dot)
     document.body.appendChild(cursorEl)
     curX = curTX = window.innerWidth / 2
     curY = curTY = window.innerHeight / 2
@@ -605,8 +608,8 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
 
     if (cursorEl) {
-      curX += (curTX - curX) * 0.25
-      curY += (curTY - curY) * 0.25
+      curX += (curTX - curX) * 0.6
+      curY += (curTY - curY) * 0.6
       cursorEl.style.transform = `translate3d(${curX}px, ${curY}px, 0) translate(-50%, -50%)`
     }
 
