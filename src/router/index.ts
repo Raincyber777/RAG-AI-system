@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { acceptUserSso, clearLocalSession, remoteLogoutCleanup } from '@/store/auth'
+import { acceptUserSso, remoteLogoutCleanup } from '@/store/auth'
 
 /**
  * 用户端路由表 — 智学纪要 · 多模态课堂知识助手
@@ -16,8 +16,7 @@ import { acceptUserSso, clearLocalSession, remoteLogoutCleanup } from '@/store/a
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', name: 'login', component: () => import('@/views/AuthBookPage.vue') },
-    { path: '/nebula', name: 'nebula', component: () => import('@/views/NebulaDemoPage.vue') },
+    { path: '/login', name: 'login', component: () => import('@/views/NebulaLoginPage.vue') },
     {
       path: '/',
       component: () => import('@/layouts/AppLayout.vue'),
@@ -113,11 +112,8 @@ router.beforeEach((to) => {
     }
     return { name: 'login' }
   }
-  // 着陆页是进站门禁：每次落场都清空本地残留会话，进站一律要求重新登录（2026-10-26）
-  // （?logout=1 分支上方已清过；此处覆盖「带着旧 token 直接进站」的场景）
-  if (to.name === 'login') clearLocalSession()
-  // 星云导航 Demo：公开演示路由，不进登录门禁
-  if (to.name === 'nebula') return true
+  // 着陆页即星云导航外壳：已登录用户保留会话可直接探索功能节点，
+  // 未登录用户点受保护节点时被拦截提示登录（?logout=1 分支上方已清过会话）
   const authed = !!localStorage.getItem('zy_token') || !!localStorage.getItem('zy_guest')
   if (!authed && to.name !== 'login') return { name: 'login' }
   return true

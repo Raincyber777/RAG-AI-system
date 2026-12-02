@@ -1,19 +1,21 @@
 <script setup lang="ts">
 /**
- * 3D 星云导航 Demo（/nebula · 公开演示路由）
- * 黑白橙克制版 + 开始使用按钮 → 飞向登录节点 → 气泡内叠层登录/注册表单
+ * 星云导航登录门（/login · 进站入口）
+ * 星云网络即站点外壳：功能节点对应业务页面，登录/注册走登录节点气泡
  * 节点配置见 config/nebulaNav.ts，WebGL 核心在 composables/useNebulaNav.ts
  */
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import LogoMark from '@/components/LogoMark.vue'
+import PolicyModal from '@/components/PolicyModal.vue'
 import SliderCaptcha from '@/components/SliderCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav } from '@/composables/useNebulaNav'
 import { login as authLogin, register as authRegister } from '@/store/auth'
 import { authApi, type CodeChannel } from '@/api'
 import { ApiError } from '@/api/http'
+import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
 
 const route = useRoute()
 const router = useRouter()
@@ -41,6 +43,12 @@ const authError = ref('')
 const authLoading = ref(false)
 const loginVerified = ref(false)
 const regVerified = ref(false)
+const agree = ref(false)
+const policyDoc = ref<PolicyDoc | null>(null)
+
+function showPolicy(key: PolicyDoc['key']) {
+  policyDoc.value = key === 'terms' ? USER_AGREEMENT : PRIVACY_POLICY
+}
 
 const isAuthed = () => !!localStorage.getItem('zy_token') || !!localStorage.getItem('zy_guest')
 
@@ -111,9 +119,15 @@ async function submitLogin() {
   }
   authLoading.value = true
   try {
-    await authLogin(loginAccount.value.trim(), loginPwd.value)
+    const payload = await authLogin(loginAccount.value.trim(), loginPwd.value)
     ElMessage.success('登录成功，即将进入课堂')
     closeBubble(false)
+    if (payload.user?.role === 'admin') {
+      window.setTimeout(() => {
+        window.location.href = '/admin/welcome?sso=1'
+      }, 400)
+      return
+    }
     window.setTimeout(() => router.replace('/studio'), 400)
   } catch (e) {
     authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
@@ -157,6 +171,10 @@ async function submitRegister() {
   }
   if (!/^1[3-9]\d{9}$/.test(regPhone.value.trim())) {
     authError.value = '请填写正确的手机号'
+    return
+  }
+  if (!agree.value) {
+    authError.value = '请先勾选同意用户协议与隐私政策'
     return
   }
   authLoading.value = true
@@ -228,8 +246,7 @@ onBeforeUnmount(() => {
 
     <header class="nv-brand">
       <LogoMark :size="26" />
-      <span class="nv-brand-name">智学纪要 · 星云导航</span>
-      <span class="nv-brand-tag">Demo</span>
+      <span class="nv-brand-name">智学纪要 · 多模态课堂知识助手</span>
     </header>
 
     <div class="hero-title" :class="{ dim: active }">
@@ -250,6 +267,8 @@ onBeforeUnmount(() => {
         <button class="nv-back" type="button" @click="nav?.goOverview()">返回总览</button>
       </section>
     </Transition>
+
+    <PolicyModal v-if="policyDoc" :doc="policyDoc" @close="policyDoc = null" />
 
     <Transition name="nv-fade">
       <section v-if="active && active.name === 'login' && !bubbleOpen" class="nv-panel">
@@ -292,6 +311,10 @@ onBeforeUnmount(() => {
                 </button>
               </div>
               <input v-model="regPwd" class="nv-input" type="password" placeholder="设置密码" autocomplete="new-password" />
+              <label class="agree-line">
+                <input v-model="agree" type="checkbox" />
+                <span>我已阅读并同意<a @click.prevent="showPolicy('terms')">《用户协议》</a>与<a @click.prevent="showPolicy('privacy')">《隐私政策》</a></span>
+              </label>
               <SliderCaptcha @verified="regVerified = true" />
               <p v-if="loginTab === 'register' && authError" class="nv-form-err">{{ authError }}</p>
               <button class="nv-submit" type="submit" :disabled="authLoading || !regVerified">
@@ -419,6 +442,12 @@ onBeforeUnmount(() => {
 .code-row .nv-input { flex: 1; }
 .code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 12px; font-size: 12px; transition: all 0.15s ease; }
 .code-btn:disabled { opacity: 0.5; }
+.agree-line {
+  display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px;
+  color: rgba(232, 232, 232, 0.55); line-height: 1.5;
+}
+.agree-line input { margin-top: 2px; accent-color: #ff6b35; }
+.agree-line a { color: #ff6b35; }
 .nv-form-err { font-size: 12px; color: #ff6b6b; margin: -6px 0; }
 .nv-submit {
   border: none; border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 700; color: #0a0a0b;
