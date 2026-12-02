@@ -334,12 +334,6 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #0a0a0b; }
-@media (pointer: fine) {
-  .nebula-page, .nebula-page * { cursor: none !important; }
-  .nebula-page input, .nebula-page textarea { cursor: text !important; }
-  .nebula-page button, .nebula-page a { cursor: pointer !important; }
-  .nebula-page .slider-track.dragging, .nebula-page .slider-track.dragging * { cursor: grabbing !important; }
-}
 .nv-host { position: absolute; inset: 0; }
 .nv-vignette {
   position: fixed; inset: 0; z-index: 3; pointer-events: none;
@@ -490,27 +484,8 @@ onBeforeUnmount(() => {
   font-size: 12px; font-weight: 600; color: #ededed; white-space: nowrap;
   background: rgba(10, 10, 11, 0.75); border: 1px solid rgba(232, 232, 232, 0.35);
   border-radius: 999px; padding: 3px 11px;
-  transition: all 0.15s ease;
+  transition: all 0.15s ease, opacity 0.3s ease;
   pointer-events: auto; user-select: none;
 }
 .nv-label.on { color: #fff; border-color: rgba(255, 107, 53, 0.85); background: rgba(255, 107, 53, 0.18); box-shadow: 0 0 14px rgba(255, 107, 53, 0.45); }
-
-.nv-cursor {
-  position: fixed; left: 0; top: 0; width: 28px; height: 28px;
-  pointer-events: none !important; z-index: 99999;
-  transform-origin: 6px 6px;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
-  transition: filter 0.2s ease;
-}
-.nv-cursor svg { display: block; transition: transform 0.2s ease; }
-.nv-cursor.is-active {
-  filter: drop-shadow(0 0 8px #ff6b35) drop-shadow(0 0 16px rgba(255, 107, 53, 0.6));
-}
-.nv-cursor.is-active svg { transform: scale(1.15); }
-.nv-cursor.is-pressed svg { transform: scale(0.9); }
-@media (hover: none) {
-  .nebula-page, .nebula-page * { cursor: auto !important; }
-  .nebula-page input, .nebula-page textarea { cursor: text !important; }
-  .nv-cursor { display: none; }
-}
 </style>

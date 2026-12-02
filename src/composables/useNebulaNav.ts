@@ -9,6 +9,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { NebulaNode } from '@/config/nebulaNav'
+import { cursorState } from '@/store/cursor'
 
 /**
  * 3D 星云导航核心 composable（黑白橙克制版）
@@ -194,7 +195,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     def: NebulaNode
     group: THREE.Group
     hit: THREE.Mesh
-    labelEl: HTMLElement
+    labelEl: HTMLElement | null
     hitRadius: number
     ring: THREE.Mesh
     pointIndex: number
@@ -221,16 +222,19 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     hit.userData.name = def.name
     group.add(hit)
 
-    const labelEl = document.createElement('div')
-    labelEl.className = 'nv-label'
-    labelEl.textContent = def.label
-    const labelObj = new CSS2DObject(labelEl)
-    labelObj.position.set(0, 2.2, 0)
-    group.add(labelObj)
-    labelEl.addEventListener('click', (e) => {
-      e.stopPropagation()
-      focusNode(def)
-    })
+    let labelEl: HTMLElement | null = null
+    if (!def.hidden) {
+      labelEl = document.createElement('div')
+      labelEl.className = 'nv-label'
+      labelEl.textContent = def.label
+      const labelObj = new CSS2DObject(labelEl)
+      labelObj.position.set(0, 2.2, 0)
+      group.add(labelObj)
+      labelEl.addEventListener('click', (e) => {
+        e.stopPropagation()
+        focusNode(def)
+      })
+    }
 
     nebulaGroup.add(group)
     rigs.push({ def, group, hit, labelEl, hitRadius, ring, pointIndex: decorCount + k })
@@ -304,26 +308,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
 
-  /* ---------- 自定义光标（桌面端） ---------- */
-  const disposeCursors: Array<() => void> = []
-  let cursorEl: HTMLElement | null = null
-  let curX = 0, curY = 0, curTX = 0, curTY = 0
-  if (!isMobile) {
-    cursorEl = document.createElement('div')
-    cursorEl.className = 'nv-cursor'
-    cursorEl.innerHTML =
-      '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M5.5 3.2 L5.5 20.5 L9.8 16.4 L12.6 22.5 L15.4 21.2 L12.6 15.2 L18.5 14.8 Z" fill="#FF6B35" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>'
-    document.body.appendChild(cursorEl)
-    curX = curTX = window.innerWidth / 2
-    curY = curTY = window.innerHeight / 2
-    const onOver = (e: PointerEvent) => {
-      const t = e.target as Element | null
-      cursorEl?.classList.toggle('is-active', !!t?.closest?.('button, a, .nv-label, [data-clickable]'))
-    }
-    document.addEventListener('pointerover', onOver)
-    disposeCursors.push(() => document.removeEventListener('pointerover', onOver))
-  }
-
   /* ---------- 状态机 ---------- */
   type Mode = 'overview' | 'flying' | 'focused'
   let mode: Mode = 'overview'
@@ -351,16 +335,15 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   function setHover(rig: NodeRig | null) {
     if (hovered === rig) return
     if (hovered) {
-      hovered.labelEl.classList.remove('on')
+      hovered.labelEl?.classList.remove('on')
       hovered.group.scale.setScalar(1)
     }
     hovered = rig
     if (rig) {
-      rig.labelEl.classList.add('on')
+      rig.labelEl?.classList.add('on')
       rig.group.scale.setScalar(1.12)
     }
-    renderer.domElement.style.cursor = 'none'
-    cursorEl?.classList.toggle('is-active', !!rig)
+    cursorState.active = !!rig
     applyLineFocus(rig)
   }
 
@@ -448,7 +431,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     drag.sy = drag.y = e.clientY
     drag.vx = drag.vy = 0
     lastInteract = performance.now()
-    cursorEl?.classList.add('is-pressed')
+    cursorState.pressed = true
   }
   const onPointerMove = (e: PointerEvent) => {
     lastInteract = performance.now()
@@ -457,8 +440,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1
     mouse.x = nx
     mouse.y = ny
-    curTX = e.clientX
-    curTY = e.clientY
     if (drag.on) {
       const dx = e.clientX - drag.x
       const dy = e.clientY - drag.y
@@ -490,7 +471,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   }
   const onPointerUp = () => {
     drag.on = false
-    cursorEl?.classList.remove('is-pressed')
+    cursorState.pressed = false
   }
   const onClick = () => {
     lastInteract = performance.now()
@@ -537,6 +518,18 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const loop = () => {
     raf = requestAnimationFrame(loop)
     const t = clock.getElapsedTime()
+
+    // 标签禁区避让：投影落入标题区（x 30%~70%、y 25%~70%）时隐藏标签
+    for (const rig of rigs) {
+      if (!rig.labelEl) continue
+      rig.group.getWorldPosition(anchorWorld)
+      const v = anchorWorld.project(camera)
+      const sx = v.x * 0.5 + 0.5
+      const sy = -v.y * 0.5 + 0.5
+      const inside = sx > 0.3 && sx < 0.7 && sy > 0.25 && sy < 0.7
+      const target = inside ? '0' : '1'
+      if (rig.labelEl.style.opacity !== target) rig.labelEl.style.opacity = target
+    }
 
     if (!introDone) {
       const p = Math.min((performance.now() - introStart) / INTRO_MS, 1)
@@ -616,12 +609,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.ring.scale.setScalar(1 + Math.sin(frozen * 2) * 0.15)
     }
 
-    if (cursorEl) {
-      curX += (curTX - curX) * 0.6
-      curY += (curTY - curY) * 0.6
-      cursorEl.style.transform = `translate3d(${curX - 5}px, ${curY - 4}px, 0)`
-    }
-
     composer.render()
     labelRenderer.render(scene, camera)
   }
@@ -636,8 +623,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     host.removeEventListener('pointerleave', onPointerUp)
     host.removeEventListener('touchmove', onTouchMove)
     host.removeEventListener('click', onClick)
-    disposeCursors.forEach((fn) => fn())
-    cursorEl?.remove()
     scene.traverse((obj) => {
       const mesh = obj as THREE.Mesh
       if (mesh.geometry) mesh.geometry.dispose()

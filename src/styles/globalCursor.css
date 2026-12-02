@@ -1,0 +1,73 @@
+/* ============================================================
+   全局自定义光标：必须置于样式最末尾，以最高优先级覆盖
+   所有组件库（Element Plus 等）的 cursor 声明
+   ============================================================ */
+*,
+*::before,
+*::after {
+  cursor: none !important;
+}
+
+@media (hover: none), (pointer: coarse) {
+  *,
+  *::before,
+  *::after {
+    cursor: auto !important;
+  }
+}
+
+/* ---- 光标本体（Teleport 挂 body 直接子级，NebulaCursor 组件渲染） ---- */
+.nv-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  pointer-events: none !important;
+  z-index: 999999;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  transition: filter 0.2s ease;
+  will-change: transform;
+}
+.nv-cursor svg {
+  display: block;
+  transition: transform 0.2s ease;
+}
+.nv-cursor.is-active {
+  filter: drop-shadow(0 0 8px #ff6b35) drop-shadow(0 0 16px rgba(255, 107, 53, 0.6));
+}
+.nv-cursor.is-active svg {
+  transform: scale(1.15);
+}
+.nv-cursor.is-pressed svg {
+  transform: scale(0.9);
+}
+/* 输入框态：隐藏箭头，显示橙色文字插入符（1s 闪烁） */
+.nv-cursor.is-text svg {
+  display: none;
+}
+.nv-cursor .text-caret {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 20px;
+  background: #ff6b35;
+  box-shadow: 0 0 8px rgba(255, 107, 53, 0.8);
+  transform: translate(-50%, -50%);
+  border-radius: 1px;
+}
+.nv-cursor.is-text .text-caret {
+  display: block;
+  animation: nv-caret-blink 1s steps(2, start) infinite;
+}
+@keyframes nv-caret-blink {
+  0%, 55% { opacity: 1; }
+  56%, 100% { opacity: 0.15; }
+}
+@media (hover: none), (pointer: coarse) {
+  .nv-cursor {
+    display: none !important;
+  }
+}

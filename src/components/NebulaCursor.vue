@@ -1,0 +1,84 @@
+<script setup lang="ts">
+/**
+ * 全局自定义光标（App.vue 单例挂载，不随路由销毁）
+ * Teleport 到 body 直接子级；28px 橙色 SVG 箭头 + 三态（is-active / is-pressed / is-text）
+ * 移动端（hover:none / pointer:coarse）不渲染，降级系统光标
+ */
+import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { cursorState } from '@/store/cursor'
+
+const el = ref<HTMLElement | null>(null)
+const mobile = window.matchMedia('(hover: none), (pointer: coarse)').matches
+let x = 0
+let y = 0
+let tx = 0
+let ty = 0
+let raf = 0
+
+function onMove(e: PointerEvent) {
+  tx = e.clientX
+  ty = e.clientY
+}
+function onDown() {
+  cursorState.pressed = true
+}
+function onUp() {
+  cursorState.pressed = false
+}
+function onOver(e: PointerEvent) {
+  const t = e.target as Element | null
+  cursorState.text = !!t?.closest?.('input, textarea, [contenteditable]')
+  if (!cursorState.text) {
+    cursorState.active = !!t?.closest?.('button, a, .nv-label, [data-clickable]')
+  }
+}
+/** 兜底：确保光标元素不被意外隐藏 */
+function onFocusin() {
+  if (el.value) el.value.style.display = ''
+}
+
+function loop() {
+  raf = requestAnimationFrame(loop)
+  x += (tx - x) * 0.6
+  y += (ty - y) * 0.6
+  if (el.value) el.value.style.transform = `translate3d(${x - 5}px, ${y - 4}px, 0)`
+}
+
+onMounted(() => {
+  if (mobile) return
+  x = tx = window.innerWidth / 2
+  y = ty = window.innerHeight / 2
+  window.addEventListener('pointermove', onMove, { passive: true })
+  window.addEventListener('pointerdown', onDown)
+  window.addEventListener('pointerup', onUp)
+  window.addEventListener('pointerover', onOver, { passive: true })
+  document.addEventListener('focusin', onFocusin)
+  loop()
+})
+
+onBeforeUnmount(() => {
+  cancelAnimationFrame(raf)
+  window.removeEventListener('pointermove', onMove)
+  window.removeEventListener('pointerdown', onDown)
+  window.removeEventListener('pointerup', onUp)
+  window.removeEventListener('pointerover', onOver)
+  document.removeEventListener('focusin', onFocusin)
+})
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="!mobile" ref="el" class="nv-cursor" :class="{ 'is-active': cursorState.active && !cursorState.text, 'is-pressed': cursorState.pressed, 'is-text': cursorState.text }">
+      <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+        <path
+          d="M5.5 3.2 L5.5 20.5 L9.8 16.4 L12.6 22.5 L15.4 21.2 L12.6 15.2 L18.5 14.8 Z"
+          fill="#FF6B35"
+          stroke="#fff"
+          stroke-width="1.5"
+          stroke-linejoin="round"
+        />
+      </svg>
+      <i class="text-caret"></i>
+    </div>
+  </Teleport>
+</template>
