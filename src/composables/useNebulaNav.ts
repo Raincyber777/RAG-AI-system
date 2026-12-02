@@ -32,7 +32,6 @@ const LINE_THRESHOLD = 32
 
 const HOME_POS = new THREE.Vector3(0, 25, 110)
 const HOME_LOOK = new THREE.Vector3(0, 6, 0)
-const FLY_MS = 1000
 const INTRO_MS = 1500
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
@@ -327,6 +326,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   let focused: NodeRig | null = null
   let flight: {
     t0: number
+    dur: number
     from: THREE.Vector3
     to: THREE.Vector3
     fromLook: THREE.Vector3
@@ -334,6 +334,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     rig: NodeRig | null
   } | null = null
   let lastInteract = performance.now()
+  let uiLocked = false
 
   const mouse = { x: 0, y: 0 }
   const lookCur = HOME_LOOK.clone()
@@ -358,7 +359,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     applyLineFocus(rig)
   }
 
-  function startFlight(rig: NodeRig | null, instant: boolean) {
+  function startFlight(rig: NodeRig | null, instant: boolean, dur = 1000) {
     const to = new THREE.Vector3()
     const toLook = new THREE.Vector3()
     if (rig) {
@@ -387,6 +388,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     mode = 'flying'
     flight = {
       t0: performance.now(),
+      dur,
       from: camera.position.clone(),
       to,
       fromLook: lookCur.clone(),
@@ -395,7 +397,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
   }
 
-  function focusNode(def: NebulaNode, instant = false) {
+  function focusNode(def: NebulaNode, instant = false, duration = 1000) {
     if (mode === 'flying') return
     const rig = rigs.find((r) => r.def.name === def.name)
     if (!rig || rig === focused) return
@@ -404,7 +406,25 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       return
     }
     setHover(null)
-    startFlight(rig, instant)
+    startFlight(rig, instant, duration)
+  }
+
+  /** 节点世界坐标投影到屏幕像素 */
+  function projectNode(def: NebulaNode): { x: number; y: number } | null {
+    const rig = rigs.find((r) => r.def.name === def.name)
+    if (!rig) return null
+    const wp = new THREE.Vector3()
+    rig.group.getWorldPosition(wp)
+    const v = wp.project(camera)
+    return {
+      x: (v.x * 0.5 + 0.5) * (host.clientWidth || window.innerWidth),
+      y: (-v.y * 0.5 + 0.5) * (host.clientHeight || window.innerHeight),
+    }
+  }
+
+  /** 气泡类 UI 打开时锁定自转与视差 */
+  function setUiLocked(v: boolean) {
+    uiLocked = v
   }
 
   function goOverview(instant = false) {
@@ -520,7 +540,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       if (p >= 1) introDone = true
     }
 
-    if (!drag.on && performance.now() - lastInteract > 2500) {
+    if (!drag.on && !uiLocked && performance.now() - lastInteract > 2500) {
       nebulaGroup.rotation.y += 0.0004
     }
     if (!drag.on && (Math.abs(drag.vx) > 0.0001 || Math.abs(drag.vy) > 0.0001)) {
@@ -531,7 +551,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
 
     if (flight) {
-      const p = Math.min((performance.now() - flight.t0) / FLY_MS, 1)
+      const p = Math.min((performance.now() - flight.t0) / flight.dur, 1)
       const e = easeOutExpo(p)
       camera.position.lerpVectors(flight.from, flight.to, e)
       lookCur.lerpVectors(flight.fromLook, flight.toLook, e)
@@ -555,16 +575,20 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       }
     } else if (mode === 'focused' && focused && !reduced()) {
       focused.group.getWorldPosition(anchorWorld)
+      const mx = uiLocked ? 0 : mouse.x
+      const my = uiLocked ? 0 : mouse.y
       basePos.set(
-        anchorWorld.x + Math.sin(t * 0.4) * 0.6 + mouse.x * 8 * 0.4,
-        anchorWorld.y + 1.2 + Math.cos(t * 0.32) * 0.45 + mouse.y * 5 * 0.4,
+        anchorWorld.x + Math.sin(t * 0.4) * 0.6 + mx * 8 * 0.4,
+        anchorWorld.y + 1.2 + Math.cos(t * 0.32) * 0.45 + my * 5 * 0.4,
         anchorWorld.z + 12,
       )
       camera.position.lerp(basePos, 0.05)
       lookCur.lerp(anchorWorld, 0.05)
       camera.lookAt(lookCur)
     } else if (mode === 'overview') {
-      basePos.set(HOME_POS.x + mouse.x * 8, HOME_POS.y + mouse.y * 5, HOME_POS.z)
+      const mx = uiLocked ? 0 : mouse.x
+      const my = uiLocked ? 0 : mouse.y
+      basePos.set(HOME_POS.x + mx * 8, HOME_POS.y + my * 5, HOME_POS.z)
       camera.position.lerp(basePos, 0.05)
       lookCur.lerp(HOME_LOOK, 0.05)
       camera.lookAt(lookCur)
@@ -624,5 +648,5 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelRenderer.domElement.remove()
   }
 
-  return { focusNode, goOverview, dispose, isMobile }
+  return { focusNode, goOverview, dispose, isMobile, projectNode, setUiLocked }
 }

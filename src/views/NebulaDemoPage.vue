@@ -1,21 +1,43 @@
 <script setup lang="ts">
 /**
  * 3D 星云导航 Demo（/nebula · 公开演示路由）
- * 黑白橙克制版：WebGL 层挂 host，DOM 叠加层承载标题/占位内容，节点配置见 config/nebulaNav.ts
- * 后续接入真实页面时：往 NAV_NODES 加节点 + 在面板处渲染真实业务组件
+ * 黑白橙克制版 + 开始使用按钮 → 飞向登录节点 → 气泡内叠层登录/注册表单
+ * 节点配置见 config/nebulaNav.ts，WebGL 核心在 composables/useNebulaNav.ts
  */
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import LogoMark from '@/components/LogoMark.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav } from '@/composables/useNebulaNav'
+import { login as authLogin, register as authRegister } from '@/store/auth'
+import { authApi, type CodeChannel } from '@/api'
+import { ApiError } from '@/api/http'
 
 const route = useRoute()
 const router = useRouter()
 const host = ref<HTMLElement | null>(null)
 const active = ref<NebulaNode | null>(null)
+const bubbleOpen = ref(false)
+const bubblePos = reactive({ left: '0px', top: '0px', origin: 'top left' })
+const bubbleShown = ref(false)
+const loginTab = ref<'login' | 'register'>('login')
+const isMobileRef = ref(false)
 let nav: ReturnType<typeof useNebulaNav> | null = null
+
+/* ---------- 表单状态 ---------- */
+const loginAccount = ref('')
+const loginPwd = ref('')
+const regName = ref('')
+const regPhone = ref('')
+const regEmail = ref('')
+const regPwd = ref('')
+const regCode = ref('')
+const codeSending = ref(false)
+const codeCountdown = ref(0)
+let codeTimer: ReturnType<typeof setInterval> | null = null
+const authError = ref('')
+const authLoading = ref(false)
 
 const isAuthed = () => !!localStorage.getItem('zy_token') || !!localStorage.getItem('zy_guest')
 
@@ -24,6 +46,135 @@ function syncQuery(node: NebulaNode | null) {
   if (node) q.node = node.name
   else delete q.node
   router.replace({ query: q })
+}
+
+/* ---------- 登录气泡 ---------- */
+function openBubble() {
+  const node = NAV_NODES.find((n) => n.name === 'login')
+  if (!node) return
+  const pt = nav?.projectNode(node)
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  if (!pt || isMobileRef.value) {
+    bubblePos.left = '50%'
+    bubblePos.top = '50%'
+    bubblePos.origin = 'center'
+  } else if (pt.y < vh / 2) {
+    const left = Math.min(Math.max(pt.x + 20, 16), vw - 396)
+    bubblePos.left = `${left}px`
+    bubblePos.top = `${Math.min(pt.y + 20, vh - 470)}px`
+    bubblePos.origin = 'top left'
+  } else {
+    const left = Math.min(Math.max(pt.x + 20, 16), vw - 396)
+    bubblePos.left = `${left}px`
+    bubblePos.top = `${Math.max(pt.y - 20, 470)}px`
+    bubblePos.origin = 'bottom left'
+  }
+  bubbleOpen.value = true
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      bubbleShown.value = true
+    })
+  })
+  nav?.setUiLocked(true)
+}
+
+function closeBubble(flyBack = true) {
+  bubbleShown.value = false
+  bubbleOpen.value = false
+  active.value = null
+  nav?.setUiLocked(false)
+  if (flyBack) nav?.goOverview()
+}
+
+function startLogin() {
+  const node = NAV_NODES.find((n) => n.name === 'login')
+  if (!node) return
+  if (active.value?.name === 'login') {
+    openBubble()
+    return
+  }
+  authError.value = ''
+  nav?.focusNode(node, false, 1200)
+}
+
+/* ---------- 表单提交 ---------- */
+async function submitLogin() {
+  if (authLoading.value) return
+  authError.value = ''
+  if (!loginAccount.value || !loginPwd.value) {
+    authError.value = '请填写账号与密码'
+    return
+  }
+  authLoading.value = true
+  try {
+    await authLogin(loginAccount.value.trim(), loginPwd.value)
+    ElMessage.success('登录成功，即将进入课堂')
+    closeBubble(false)
+    window.setTimeout(() => router.replace('/studio'), 400)
+  } catch (e) {
+    authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
+  } finally {
+    authLoading.value = false
+  }
+}
+
+async function sendCode() {
+  if (codeSending.value || codeCountdown.value > 0) return
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.value.trim())) {
+    authError.value = '请先填写正确的邮箱'
+    return
+  }
+  authError.value = ''
+  codeSending.value = true
+  try {
+    const res = await authApi.sendCode('email' as CodeChannel, regEmail.value.trim())
+    if (res.dev_code) regCode.value = res.dev_code
+    codeCountdown.value = 60
+    codeTimer = setInterval(() => {
+      codeCountdown.value -= 1
+      if (codeCountdown.value <= 0 && codeTimer) {
+        clearInterval(codeTimer)
+        codeTimer = null
+      }
+    }, 1000)
+  } catch (e) {
+    authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
+  } finally {
+    codeSending.value = false
+  }
+}
+
+async function submitRegister() {
+  if (authLoading.value) return
+  authError.value = ''
+  if (!regName.value || !regEmail.value || !regPwd.value || !regCode.value) {
+    authError.value = '请填写完整注册信息'
+    return
+  }
+  authLoading.value = true
+  try {
+    await authRegister({
+      name: regName.value.trim(),
+      phone: regPhone.value.trim(),
+      email: regEmail.value.trim(),
+      password: regPwd.value,
+      code: regCode.value.trim(),
+      code_channel: 'email' as CodeChannel,
+    })
+    ElMessage.success('注册成功，即将进入课堂')
+    closeBubble(false)
+    window.setTimeout(() => router.replace('/studio'), 400)
+  } catch (e) {
+    authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
+  } finally {
+    authLoading.value = false
+  }
+}
+
+function switchTab(t: 'login' | 'register') {
+  loginTab.value = t
+  authError.value = ''
 }
 
 onMounted(() => {
@@ -35,21 +186,26 @@ onMounted(() => {
     onArrive: (n) => {
       active.value = n
       syncQuery(n)
+      if (n.name === 'login') openBubble()
     },
     onLeave: () => {
       active.value = null
+      bubbleOpen.value = false
+      bubbleShown.value = false
       syncQuery(null)
     },
     onBlocked: (n) => {
       ElMessage.warning(`「${n.label}」需要登录后才能探索`)
     },
   })
+  isMobileRef.value = nav.isMobile
   const q = typeof route.query.node === 'string' ? route.query.node : ''
   const target = NAV_NODES.find((n) => n.name === q)
   if (target) nav.focusNode(target, true)
 })
 
 onBeforeUnmount(() => {
+  if (codeTimer) clearInterval(codeTimer)
   nav?.dispose()
   nav = null
 })
@@ -68,13 +224,15 @@ onBeforeUnmount(() => {
 
     <div class="hero-title" :class="{ dim: active }">
       <h1>智学纪要</h1>
+      <div class="hero-divider"></div>
       <p class="hero-sub">多模态课堂知识助手</p>
+      <button class="hero-cta" type="button" @click="startLogin">开 始 使 用</button>
     </div>
 
     <div class="nv-hint">移动鼠标环视星域 · 拖拽旋转 · 点击星球进入页面</div>
 
     <Transition name="nv-fade">
-      <section v-if="active" class="nv-panel">
+      <section v-if="active && active.name !== 'login'" class="nv-panel">
         <p class="nv-panel-tag">已抵达节点</p>
         <h2 class="nv-panel-title">{{ active.label }}</h2>
         <p class="nv-panel-route">{{ active.route }}<span v-if="active.auth"> · 需登录</span></p>
@@ -82,6 +240,54 @@ onBeforeUnmount(() => {
         <button class="nv-back" type="button" @click="nav?.goOverview()">返回总览</button>
       </section>
     </Transition>
+
+    <Transition name="nv-fade">
+      <section v-if="active && active.name === 'login' && !bubbleOpen" class="nv-panel">
+        <p class="nv-panel-tag">已抵达节点</p>
+        <h2 class="nv-panel-title">登录 / 注册</h2>
+        <p class="nv-panel-route">/login</p>
+        <p class="nv-panel-desc">点击下方按钮打开登录气泡。</p>
+        <button class="nv-back" type="button" @click="openBubble()">打开登录</button>
+      </section>
+    </Transition>
+
+    <div v-if="bubbleOpen" class="bubble-anchor" :style="{ left: bubblePos.left, top: bubblePos.top }">
+      <div
+        class="login-bubble"
+        :class="{ show: bubbleShown, above: bubblePos.origin === 'bottom left', center: bubblePos.origin === 'center', mobile: isMobileRef }"
+        :style="{ transformOrigin: bubblePos.origin }"
+      >
+        <button class="bubble-close" type="button" @click="closeBubble()">×</button>
+        <div class="form-stack">
+          <form class="f-card" :class="loginTab === 'login' ? 'is-active' : 'is-idle'" @submit.prevent="submitLogin">
+            <h3 class="f-title">登录</h3>
+            <input v-model.trim="loginAccount" class="nv-input" placeholder="邮箱 / 手机号" autocomplete="username" />
+            <input v-model="loginPwd" class="nv-input" type="password" placeholder="密码" autocomplete="current-password" />
+            <p v-if="loginTab === 'login' && authError" class="nv-form-err">{{ authError }}</p>
+            <button class="nv-submit" type="submit" :disabled="authLoading">{{ authLoading ? '登录中…' : '登 录' }}</button>
+          </form>
+          <form class="f-card" :class="loginTab === 'register' ? 'is-active' : 'is-idle'" @submit.prevent="submitRegister">
+            <h3 class="f-title">注册</h3>
+            <input v-model.trim="regName" class="nv-input" placeholder="昵称" autocomplete="nickname" />
+            <input v-model.trim="regEmail" class="nv-input" type="email" placeholder="邮箱（用于接收验证码）" autocomplete="email" />
+            <div class="code-row">
+              <input v-model.trim="regCode" class="nv-input" placeholder="验证码" maxlength="6" />
+              <button class="code-btn" type="button" :disabled="codeSending || codeCountdown > 0" @click="sendCode">
+                {{ codeSending ? '发送中…' : codeCountdown > 0 ? `${codeCountdown}s` : '获取验证码' }}
+              </button>
+            </div>
+            <input v-model="regPwd" class="nv-input" type="password" placeholder="设置密码" autocomplete="new-password" />
+            <p v-if="loginTab === 'register' && authError" class="nv-form-err">{{ authError }}</p>
+            <button class="nv-submit" type="submit" :disabled="authLoading">{{ authLoading ? '注册中…' : '注 册' }}</button>
+          </form>
+        </div>
+        <div class="tab-switch">
+          <span :class="{ on: loginTab === 'login' }" @click="switchTab('login')">登录</span>
+          <i>/</i>
+          <span :class="{ on: loginTab === 'register' }" @click="switchTab('register')">注册</span>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -101,16 +307,29 @@ onBeforeUnmount(() => {
 .nv-brand-tag { font-size: 11px; color: #ff6b35; border: 1px solid rgba(255, 107, 53, 0.45); border-radius: 999px; padding: 1px 9px; }
 .nv-hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 12.5px; color: rgba(232, 232, 232, 0.4); letter-spacing: 0.12em; z-index: 5; pointer-events: none; }
 
-.hero-title { position: fixed; top: 46%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; z-index: 4; transition: opacity 0.5s ease; }
+/* ===== 标题 ===== */
+.hero-title { position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; z-index: 4; transition: opacity 0.5s ease; }
 .hero-title.dim { opacity: 0; }
 .hero-title h1 {
-  font-size: clamp(48px, 8vw, 96px); font-weight: 200; letter-spacing: 0.3em; margin: 0 0 0 0.3em;
-  background: linear-gradient(180deg, #fff, rgba(255, 255, 255, 0.5));
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-size: clamp(48px, 8vw, 96px); font-weight: 300; letter-spacing: 0.12em; margin: 0 0 0 0.12em;
+  color: #fff; text-shadow: 0 0 40px rgba(255, 255, 255, 0.15);
 }
-.hero-sub { font-size: 13px; letter-spacing: 0.5em; margin: 14px 0 0 0.5em; color: rgba(255, 255, 255, 0.4); }
+.hero-divider { width: 40px; height: 2px; margin: 20px auto; background: linear-gradient(90deg, transparent, #ff6b35, transparent); }
+.hero-sub { font-size: 13px; letter-spacing: 0.35em; margin: 0 0 0 0.35em; color: rgba(255, 255, 255, 0.45); }
+.hero-cta {
+  pointer-events: auto; position: relative; z-index: 0; overflow: hidden;
+  margin-top: 40px; background: transparent; border: 1px solid rgba(255, 107, 53, 0.5); border-radius: 2px;
+  color: #ff6b35; letter-spacing: 0.2em; padding: 14px 44px; font-size: 13px; font-weight: 600;
+  transition: color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.hero-cta::before {
+  content: ''; position: absolute; inset: 0; background: #ff6b35; z-index: -1;
+  transform: scaleX(0); transform-origin: left; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.hero-cta:hover::before { transform: scaleX(1); }
+.hero-cta:hover { color: #0a0a0b; }
 
+/* ===== 业务节点面板 ===== */
 .nv-panel {
   position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); z-index: 6;
   width: min(380px, 86vw); box-sizing: border-box; padding: 28px 30px;
@@ -130,6 +349,70 @@ onBeforeUnmount(() => {
 
 .nv-fade-enter-active, .nv-fade-leave-active { transition: opacity 0.45s ease, transform 0.45s ease; }
 .nv-fade-enter-from, .nv-fade-leave-to { opacity: 0; transform: translateY(calc(-50% + 14px)); }
+
+/* ===== 登录气泡 ===== */
+.bubble-anchor { position: absolute; z-index: 7; }
+.login-bubble {
+  position: relative; width: 380px; box-sizing: border-box; padding: 32px;
+  background: rgba(28, 28, 30, 0.92); backdrop-filter: blur(20px);
+  border-radius: 16px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
+  transform: scale(0); opacity: 0;
+  transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.login-bubble.show { transform: scale(1); opacity: 1; }
+.login-bubble::before {
+  content: ''; position: absolute; top: -8px; left: 22px; width: 16px; height: 16px;
+  background: rgba(28, 28, 30, 0.92); transform: rotate(45deg); border-radius: 3px;
+}
+.login-bubble.above { position: absolute; bottom: 0; }
+.login-bubble.above::before { top: auto; bottom: -8px; }
+.bubble-anchor:has(.login-bubble.above) { position: absolute; }
+.bubble-anchor:has(.login-bubble.above) .login-bubble { transform-origin: bottom left; }
+.bubble-anchor:has(.login-bubble.center) { position: fixed; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%); }
+.login-bubble.mobile { width: 90vw; }
+.bubble-close {
+  position: absolute; top: 10px; right: 14px; border: none; background: transparent;
+  color: rgba(232, 232, 232, 0.5); font-size: 20px; line-height: 1; padding: 4px; transition: color 0.15s ease;
+}
+.bubble-close:hover { color: #fff; }
+
+/* ===== 叠层表单 ===== */
+.form-stack { position: relative; perspective: 1200px; min-height: 320px; }
+.f-card {
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 12px;
+  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1), filter 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.f-card.is-active { transform: translateY(0) scale(1) rotateX(0); opacity: 1; filter: blur(0); z-index: 2; }
+.f-card.is-idle { transform: translateY(20px) scale(0.94) rotateX(8deg); opacity: 0.4; filter: blur(2px); z-index: 1; pointer-events: none; }
+.f-title { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: 0.2em; margin: 0 0 2px; }
+.nv-input {
+  width: 100%; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
+  padding: 11px 14px; font-size: 13px; color: #ededed; background: rgba(255, 255, 255, 0.04); outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.nv-input::placeholder { color: rgba(232, 232, 232, 0.35); }
+.nv-input:focus { border-color: rgba(255, 107, 53, 0.6); box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.12); }
+.code-row { display: flex; gap: 8px; }
+.code-row .nv-input { flex: 1; }
+.code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 12px; font-size: 12px; transition: all 0.15s ease; }
+.code-btn:disabled { opacity: 0.5; }
+.nv-form-err { font-size: 12px; color: #ff6b6b; margin: -6px 0; }
+.nv-submit {
+  border: none; border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 700; color: #0a0a0b;
+  background: #ff6b35; letter-spacing: 0.2em; transition: all 0.18s ease; margin-top: 2px;
+}
+.nv-submit:hover:not(:disabled) { background: #ff7d4d; }
+.nv-submit:disabled { opacity: 0.6; }
+.tab-switch { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: rgba(232, 232, 232, 0.4); }
+.tab-switch span { padding: 2px 6px; transition: color 0.2s ease; }
+.tab-switch span.on { color: #ff6b35; font-weight: 700; }
+.tab-switch i { font-style: normal; opacity: 0.4; }
+
+@media (max-width: 899px) {
+  .bubble-anchor { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  .login-bubble.mobile { width: 90vw; }
+  .hero-title h1 { letter-spacing: 0.1em; }
+}
 </style>
 
 <style>
