@@ -161,7 +161,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       targetPositions[idx * 3] = n.pos[0]
       targetPositions[idx * 3 + 1] = n.pos[1]
       targetPositions[idx * 3 + 2] = n.pos[2]
-      size[idx] = 6
+      size[idx] = n.name === 'login' ? 12 : 6
       off[idx] = Math.random() * Math.PI * 2
       col[idx * 3] = nodeColor.r
       col[idx * 3 + 1] = nodeColor.g
@@ -202,11 +202,12 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   }
   const rigs: NodeRig[] = []
   for (const [k, def] of nodes.entries()) {
+    const isPrimary = def.name === 'login'
     const group = new THREE.Group()
     group.position.set(def.pos[0], def.pos[1], def.pos[2])
 
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(2.8, 3.2, 32),
+      isPrimary ? new THREE.RingGeometry(4.9, 5.6, 32) : new THREE.RingGeometry(2.8, 3.2, 32),
       new THREE.MeshBasicMaterial({
         color: COL_NODE,
         transparent: true,
@@ -217,24 +218,21 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     )
     group.add(ring)
 
-    const hitRadius = isMobile ? 5 : 3.5
+    const hitRadius = isMobile ? 6 : isPrimary ? 6 : 3.5
     const hit = new THREE.Mesh(new THREE.SphereGeometry(hitRadius, 12, 12), new THREE.MeshBasicMaterial({ visible: false }))
     hit.userData.name = def.name
     group.add(hit)
 
-    let labelEl: HTMLElement | null = null
-    if (!def.hidden) {
-      labelEl = document.createElement('div')
-      labelEl.className = 'nv-label'
-      labelEl.textContent = def.label
-      const labelObj = new CSS2DObject(labelEl)
-      labelObj.position.set(0, 2.2, 0)
-      group.add(labelObj)
-      labelEl.addEventListener('click', (e) => {
-        e.stopPropagation()
-        focusNode(def)
-      })
-    }
+    const labelEl = document.createElement('div')
+    labelEl.className = isPrimary ? 'nv-label is-primary' : 'nv-label'
+    labelEl.textContent = def.label
+    const labelObj = new CSS2DObject(labelEl)
+    labelObj.position.set(0, isPrimary ? 5 : 2.2, 0)
+    group.add(labelObj)
+    labelEl.addEventListener('click', (e) => {
+      e.stopPropagation()
+      focusNode(def)
+    })
 
     nebulaGroup.add(group)
     rigs.push({ def, group, hit, labelEl, hitRadius, ring, pointIndex: decorCount + k })
@@ -519,7 +517,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     raf = requestAnimationFrame(loop)
     const t = clock.getElapsedTime()
 
-    // 标签禁区避让：投影落入标题区（x 30%~70%、y 25%~70%）时隐藏标签
+    // 标签禁区避让：投影落入标题区（x 30%~70%、y 25%~70%）时隐藏标签；飞行中仅保留目标节点标签
     for (const rig of rigs) {
       if (!rig.labelEl) continue
       rig.group.getWorldPosition(anchorWorld)
@@ -527,7 +525,8 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const sx = v.x * 0.5 + 0.5
       const sy = -v.y * 0.5 + 0.5
       const inside = sx > 0.3 && sx < 0.7 && sy > 0.25 && sy < 0.7
-      const target = inside ? '0' : '1'
+      const notTarget = flight !== null && flight.rig !== rig
+      const target = inside || notTarget ? '0' : '1'
       if (rig.labelEl.style.opacity !== target) rig.labelEl.style.opacity = target
     }
 

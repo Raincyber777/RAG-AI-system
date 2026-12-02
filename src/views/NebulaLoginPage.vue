@@ -4,12 +4,12 @@
  * 星云网络即站点外壳：功能节点对应业务页面，登录/注册走登录节点气泡
  * 节点配置见 config/nebulaNav.ts，WebGL 核心在 composables/useNebulaNav.ts
  */
-import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import LogoMark from '@/components/LogoMark.vue'
 import PolicyModal from '@/components/PolicyModal.vue'
-import SliderCaptcha from '@/components/SliderCaptcha.vue'
+import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav } from '@/composables/useNebulaNav'
 import { login as authLogin, register as authRegister } from '@/store/auth'
@@ -22,7 +22,7 @@ const router = useRouter()
 const host = ref<HTMLElement | null>(null)
 const active = ref<NebulaNode | null>(null)
 const bubbleOpen = ref(false)
-const bubblePos = reactive({ left: '0px', top: '0px', origin: 'top left' })
+const bubblePos = reactive({ left: '0px', top: '0px', origin: 'top left', above: false })
 const bubbleShown = ref(false)
 const loginTab = ref<'login' | 'register'>('login')
 const isMobileRef = ref(false)
@@ -41,8 +41,13 @@ const codeCountdown = ref(0)
 let codeTimer: ReturnType<typeof setInterval> | null = null
 const authError = ref('')
 const authLoading = ref(false)
-const loginVerified = ref(false)
-const regVerified = ref(false)
+const loginCaptchaInput = ref('')
+const regCaptchaInput = ref('')
+const loginExpectedCode = ref('')
+const regExpectedCode = ref('')
+const loginVerified = computed(() => loginCaptchaInput.value.trim().toUpperCase() === loginExpectedCode.value)
+const regVerified = computed(() => regCaptchaInput.value.trim().toUpperCase() === regExpectedCode.value)
+const flying = ref(false)
 const agree = ref(false)
 const policyDoc = ref<PolicyDoc | null>(null)
 
@@ -60,7 +65,10 @@ function syncQuery(node: NebulaNode | null) {
 }
 
 /* ---------- 登录气泡 ---------- */
-function openBubble() {
+const BUBBLE_W = 380
+const BUBBLE_H_EST = 500
+
+function positionBubble() {
   const node = NAV_NODES.find((n) => n.name === 'login')
   if (!node) return
   const pt = nav?.projectNode(node)
@@ -70,19 +78,37 @@ function openBubble() {
     bubblePos.left = '50%'
     bubblePos.top = '50%'
     bubblePos.origin = 'center'
-  } else if (pt.y < vh / 2) {
-    const left = Math.min(Math.max(pt.x + 20, 16), vw - 396)
-    bubblePos.left = `${left}px`
-    bubblePos.top = `${Math.min(pt.y + 20, vh - 470)}px`
-    bubblePos.origin = 'top left'
-  } else {
-    const left = Math.min(Math.max(pt.x + 20, 16), vw - 396)
-    bubblePos.left = `${left}px`
-    bubblePos.top = `${Math.max(pt.y - 20, 470)}px`
-    bubblePos.origin = 'bottom left'
+    return
   }
+  const openLeft = pt.x > vw * 0.55
+  const above = pt.y > vh * 0.5
+  let x = openLeft ? pt.x - BUBBLE_W - 24 : pt.x + 24
+  const anchorY = above ? pt.y - 24 : pt.y + 24
+  let y = anchorY
+  x = Math.min(Math.max(x, 40), vw - BUBBLE_W - 40)
+  y = Math.min(Math.max(y, 40), vh - BUBBLE_H_EST - 40)
+  bubblePos.left = `${Math.round(x)}px`
+  bubblePos.top = `${Math.round(y)}px`
+  bubblePos.origin = openLeft ? (above ? 'bottom right' : 'top right') : above ? 'bottom left' : 'top left'
+  bubblePos.above = above
+}
+
+function onViewportResize() {
+  if (bubbleOpen.value && !isMobileRef.value) positionBubble()
+}
+
+function openBubble() {
+  positionBubble()
   bubbleOpen.value = true
   requestAnimationFrame(() => {
+    // 量取真实高度后做二次收口
+    const el = document.querySelector('.login-bubble') as HTMLElement | null
+    if (el && !isMobileRef.value) {
+      const vh = window.innerHeight
+      const top = parseInt(bubblePos.top, 10)
+      const realH = el.offsetHeight
+      if (top + realH > vh - 40) bubblePos.top = `${Math.max(vh - realH - 40, 40)}px`
+    }
     requestAnimationFrame(() => {
       bubbleShown.value = true
     })
@@ -94,6 +120,7 @@ function closeBubble(flyBack = true) {
   bubbleShown.value = false
   bubbleOpen.value = false
   active.value = null
+  flying.value = false
   nav?.setUiLocked(false)
   if (flyBack) nav?.goOverview()
 }
@@ -106,6 +133,7 @@ function startLogin() {
     return
   }
   authError.value = ''
+  flying.value = true
   nav?.focusNode(node, false, 1200)
 }
 
@@ -201,8 +229,6 @@ async function submitRegister() {
 function switchTab(t: 'login' | 'register') {
   loginTab.value = t
   authError.value = ''
-  loginVerified.value = false
-  regVerified.value = false
 }
 
 onMounted(() => {
@@ -227,12 +253,14 @@ onMounted(() => {
     },
   })
   isMobileRef.value = nav.isMobile
+  window.addEventListener('resize', onViewportResize)
   const q = typeof route.query.node === 'string' ? route.query.node : ''
   const target = NAV_NODES.find((n) => n.name === q)
   if (target) nav.focusNode(target, true)
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize)
   if (codeTimer) clearInterval(codeTimer)
   nav?.dispose()
   nav = null
@@ -240,7 +268,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="nebula-page">
+  <div class="nebula-page" :class="{ 'is-flying': flying }">
     <div ref="host" class="nv-host"></div>
     <div class="nv-vignette"></div>
 
@@ -292,10 +320,13 @@ onBeforeUnmount(() => {
               <h3 class="f-title">登录</h3>
               <input v-model.trim="loginAccount" class="nv-input" placeholder="邮箱 / 手机号" autocomplete="username" />
               <input v-model="loginPwd" class="nv-input" type="password" placeholder="密码" autocomplete="current-password" />
-              <SliderCaptcha @verified="loginVerified = true" />
+              <div class="captcha-row">
+                <input v-model="loginCaptchaInput" class="nv-input captcha-input" placeholder="图形验证码" maxlength="4" />
+                <CanvasCaptcha @generated="(c) => (loginExpectedCode = c)" />
+              </div>
               <p v-if="loginTab === 'login' && authError" class="nv-form-err">{{ authError }}</p>
               <button class="nv-submit" type="submit" :disabled="authLoading || !loginVerified">
-                {{ authLoading ? '登录中…' : loginVerified ? '登 录' : '请先完成滑块验证' }}
+                {{ authLoading ? '登录中…' : loginVerified ? '登 录' : '请输入图形验证码' }}
               </button>
             </form>
             <form v-else key="register" class="f-card" @submit.prevent="submitRegister">
@@ -314,10 +345,13 @@ onBeforeUnmount(() => {
                 <input v-model="agree" type="checkbox" />
                 <span>我已阅读并同意<a @click.prevent="showPolicy('terms')">《用户协议》</a>与<a @click.prevent="showPolicy('privacy')">《隐私政策》</a></span>
               </label>
-              <SliderCaptcha @verified="regVerified = true" />
+              <div class="captcha-row">
+                <input v-model="regCaptchaInput" class="nv-input captcha-input" placeholder="图形验证码" maxlength="4" />
+                <CanvasCaptcha @generated="(c) => (regExpectedCode = c)" />
+              </div>
               <p v-if="loginTab === 'register' && authError" class="nv-form-err">{{ authError }}</p>
               <button class="nv-submit" type="submit" :disabled="authLoading || !regVerified">
-                {{ authLoading ? '注册中…' : regVerified ? '注 册' : '请先完成滑块验证' }}
+                {{ authLoading ? '注册中…' : regVerified ? '注 册' : '请输入图形验证码' }}
               </button>
             </form>
           </Transition>
@@ -373,6 +407,15 @@ onBeforeUnmount(() => {
 .hero-cta:hover::before { transform: scaleX(1); }
 .hero-cta:hover { color: #0a0a0b; transform: translateY(-2px); box-shadow: 0 8px 24px rgba(255, 107, 53, 0.3); }
 
+/* 飞行时隐藏首页内容 */
+.nebula-page.is-flying .hero-title,
+.nebula-page.is-flying .hero-cta,
+.nebula-page.is-flying .nv-hint {
+  opacity: 0; transform: translateY(-20px); pointer-events: none;
+  transition: opacity 0.5s ease, transform 0.5s ease;
+}
+.nebula-page.is-flying .hero-cta { transition: opacity 0.5s ease, transform 0.5s ease; }
+
 /* 标题区入场：依次淡入上浮 */
 .hero-anim { animation: hero-rise 1.2s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
 .hero-anim.a1 { animation-delay: 0.3s; }
@@ -412,8 +455,12 @@ onBeforeUnmount(() => {
   border-radius: 16px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
   transform: scale(0); opacity: 0;
   pointer-events: auto;
+  max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain;
   transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
+.login-bubble::-webkit-scrollbar { width: 4px; }
+.login-bubble::-webkit-scrollbar-thumb { background: rgba(255, 107, 53, 0.4); border-radius: 2px; }
+.login-bubble::-webkit-scrollbar-track { background: transparent; }
 .login-bubble.show { transform: scale(1); opacity: 1; }
 .login-bubble::before {
   content: ''; position: absolute; top: -8px; left: 22px; width: 16px; height: 16px;
@@ -452,6 +499,9 @@ onBeforeUnmount(() => {
 .code-row .nv-input { flex: 1; }
 .code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 12px; font-size: 12px; transition: all 0.15s ease; }
 .code-btn:disabled { opacity: 0.5; }
+.captcha-row { display: flex; gap: 8px; align-items: center; }
+.captcha-input { flex: 1; letter-spacing: 0.2em; text-transform: uppercase; }
+.login-bubble .login-bubble-scroll { min-height: 320px; }
 .agree-line {
   display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px;
   color: rgba(232, 232, 232, 0.55); line-height: 1.5;
@@ -481,11 +531,18 @@ onBeforeUnmount(() => {
 /* CSS2D 动态元素拿不到 scoped 属性，用全局样式 */
 .nv-label {
   display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 600; color: #ededed; white-space: nowrap;
-  background: rgba(10, 10, 11, 0.75); border: 1px solid rgba(232, 232, 232, 0.35);
-  border-radius: 999px; padding: 3px 11px;
+  font-size: 15px; font-weight: 600; color: #fff; white-space: nowrap;
+  letter-spacing: 0.1em;
+  background: rgba(20, 20, 22, 0.85); border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px; padding: 8px 18px;
   transition: all 0.15s ease, opacity 0.3s ease;
   pointer-events: auto; user-select: none;
 }
+.nv-label.is-primary {
+  font-size: 17px; padding: 12px 28px;
+  background: rgba(255, 107, 53, 0.15); border-color: rgba(255, 107, 53, 0.6);
+  color: #ff6b35; box-shadow: 0 0 20px rgba(255, 107, 53, 0.3);
+}
 .nv-label.on { color: #fff; border-color: rgba(255, 107, 53, 0.85); background: rgba(255, 107, 53, 0.18); box-shadow: 0 0 14px rgba(255, 107, 53, 0.45); }
+.nv-label.is-primary.on { color: #ff6b35; border-color: rgba(255, 107, 53, 0.9); background: rgba(255, 107, 53, 0.25); }
 </style>
