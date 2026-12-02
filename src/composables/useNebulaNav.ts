@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
@@ -10,9 +11,9 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { NebulaNode } from '@/config/nebulaNav'
 
 /**
- * 3D 星云导航核心 composable（深空蓝版）
- * 文字点阵主体 + 拖拽旋转（惯性）+ 鼠标视差 + 点击飞行 + 自定义光标
- * 与 DOM 叠加层解耦：onArrive / onLeave / onBlocked 回调
+ * 3D 星云导航核心 composable（黑白橙克制版）
+ * 均匀散布点网（节点为网络一员）/ 拖拽惯性旋转 / 鼠标视差 / 点击飞行
+ * BokehPass 景深 / 悬停聚焦线 / 粒子汇聚入场 / 自定义光标
  */
 export interface NebulaNavOptions {
   host: HTMLElement
@@ -24,16 +25,17 @@ export interface NebulaNavOptions {
   reducedMotion?: () => boolean
 }
 
-const BG = 0x060b14
-const COL_STAR = 0x7fe3ff
-const COL_LINE = 0x1e4a66
-const COL_TEXT = 0xffffff
-const COL_NODE = 0xffc857
+const BG = 0x0a0a0b
+const COL_STAR = 0xe8e8e8
+const COL_NODE = 0xff6b35
+const LINE_THRESHOLD = 32
 
 const HOME_POS = new THREE.Vector3(0, 25, 110)
 const HOME_LOOK = new THREE.Vector3(0, 6, 0)
 const FLY_MS = 1000
+const INTRO_MS = 1500
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 
 function makeGlowTexture(): THREE.Texture {
   const c = document.createElement('canvas')
@@ -49,62 +51,6 @@ function makeGlowTexture(): THREE.Texture {
   const tex = new THREE.CanvasTexture(c)
   tex.needsUpdate = true
   return tex
-}
-
-/**
- * 离屏 Canvas 采样文字空心轮廓点：180px bold、step 6、缩放 0.35、z 抖动 ±1.5
- * 行/列双向游程扫描取笔画两端边缘点，形成空心字轮廓
- */
-function sampleTextPoints(text: string): Float32Array {
-  const FONT = 'bold 180px "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif'
-  const STEP = 6
-  const SCALE = 0.35
-  const meas = document.createElement('canvas').getContext('2d')!
-  meas.font = FONT
-  const w = Math.ceil(meas.measureText(text).width) + 60
-  const h = 240
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  const g = c.getContext('2d')!
-  g.font = FONT
-  g.fillStyle = '#fff'
-  g.textBaseline = 'middle'
-  g.fillText(text, 30, h / 2)
-  const data = g.getImageData(0, 0, w, h).data
-  const alpha = (x: number, y: number) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : data[(y * w + x) * 4 + 3])
-  const solid = (x: number, y: number) => alpha(x, y) > 100
-  const arr: number[] = []
-  const push = (px: number, py: number) => {
-    const gx = Math.round(px / STEP) * STEP
-    const gy = Math.round(py / STEP) * STEP
-    arr.push((gx - w / 2) * SCALE, -(gy - h / 2) * SCALE, (Math.random() - 0.5) * 3)
-  }
-  for (let y = 0; y < h; y += STEP) {
-    let x = 0
-    while (x < w) {
-      if (solid(x, y)) {
-        const start = x
-        while (x < w && solid(x, y)) x++
-        const end = x - 1
-        push(start + 1, y)
-        if (end - start > STEP) push(end - 1, y)
-      } else x++
-    }
-  }
-  for (let x = 0; x < w; x += STEP) {
-    let y = 0
-    while (y < h) {
-      if (solid(x, y)) {
-        const start = y
-        while (y < h && solid(x, y)) y++
-        const end = y - 1
-        push(x, start + 1)
-        if (end - start > STEP) push(x, end - 1)
-      } else y++
-    }
-  }
-  return new Float32Array(arr)
 }
 
 export function useNebulaNav(opts: NebulaNavOptions) {
@@ -128,7 +74,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   host.appendChild(labelRenderer.domElement)
 
   const scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2(BG, 0.006)
+  scene.fog = new THREE.FogExp2(BG, 0.0055)
 
   const camera = new THREE.PerspectiveCamera(75, (host.clientWidth || 1) / (host.clientHeight || 1), 0.1, 600)
   camera.position.copy(HOME_POS)
@@ -137,34 +83,38 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const nebulaGroup = new THREE.Group()
   scene.add(nebulaGroup)
 
-  /* ---------- 星点着色器（呼吸动画，径向渐变贴图） ---------- */
+  /* ---------- 点着色器：逐点尺寸 + 逐点颜色 + 呼吸 + 整体淡入 ---------- */
+  const dpr = Math.min(window.devicePixelRatio, 2)
   const starVertex = `
       attribute float aSize;
       attribute float aOffset;
+      attribute vec3 aColor;
       uniform float uTime;
       uniform float uPixelRatio;
       uniform float uScale;
       varying float vAlpha;
+      varying vec3 vColor;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float breath = 0.75 + 0.25 * sin(uTime * 1.3 + aOffset);
         gl_PointSize = min(aSize * uPixelRatio * breath * (uScale / -mv.z), 26.0);
         vAlpha = 0.42 + 0.4 * sin(uTime * 1.3 + aOffset * 1.7);
+        vColor = aColor;
         gl_Position = projectionMatrix * mv;
       }
     `
   const starFragment = `
       uniform sampler2D uTex;
-      uniform vec3 uColor;
       uniform float uBright;
+      uniform float uOpacity;
       varying float vAlpha;
+      varying vec3 vColor;
       void main() {
         vec4 t = texture2D(uTex, gl_PointCoord);
-        gl_FragColor = vec4(t.rgb * uColor, t.a * vAlpha * uBright);
+        gl_FragColor = vec4(t.rgb * vColor, t.a * vAlpha * uBright * uOpacity);
       }
     `
-  const dpr = Math.min(window.devicePixelRatio, 2)
-  function makeStarMaterial(color: number, bright: number, sizeScale = 160) {
+  function makeStarMaterial(bright: number, sizeScale: number) {
     return new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
@@ -173,74 +123,74 @@ export function useNebulaNav(opts: NebulaNavOptions) {
         uTime: { value: 0 },
         uTex: { value: glowTex },
         uPixelRatio: { value: dpr },
-        uColor: { value: new THREE.Color(color) },
         uBright: { value: bright },
         uScale: { value: sizeScale },
+        uOpacity: { value: reduced() ? 1 : 0 },
       },
       vertexShader: starVertex,
       fragmentShader: starFragment,
     })
   }
 
-  /* ---------- 装饰星点：围绕节点成簇 + 全局填充 ---------- */
-  const perCluster = isMobile ? 18 : 40
-  const globalCount = isMobile ? 46 : 120
-  const starCount = perCluster * nodes.length + globalCount
+  /* ---------- 均匀散布点网：260 装饰点 + 4 功能节点同一点集 ---------- */
+  const decorCount = isMobile ? 130 : 260
+  const totalCount = decorCount + nodes.length
   const starGeo = new THREE.BufferGeometry()
-  const decorPositions: THREE.Vector3[] = []
+  const targetPositions = new Float32Array(totalCount * 3)
+  const startPositions = new Float32Array(totalCount * 3)
   {
-    const pos = new Float32Array(starCount * 3)
-    const size = new Float32Array(starCount)
-    const off = new Float32Array(starCount)
-    let i = 0
-    const put = (x: number, y: number, z: number) => {
-      pos[i * 3] = x
-      pos[i * 3 + 1] = y
-      pos[i * 3 + 2] = z
-      size[i] = 1.6 + Math.random() * 3.2
+    const pos = new Float32Array(totalCount * 3)
+    const size = new Float32Array(totalCount)
+    const off = new Float32Array(totalCount)
+    const col = new Float32Array(totalCount * 3)
+    const base = new THREE.Color(COL_STAR)
+    for (let i = 0; i < decorCount; i++) {
+      targetPositions[i * 3] = (Math.random() - 0.5) * 260
+      targetPositions[i * 3 + 1] = (Math.random() - 0.5) * 140
+      targetPositions[i * 3 + 2] = (Math.random() - 0.5) * 180 - 15
+      size[i] = 0.6 + Math.random() * 1.4
       off[i] = Math.random() * Math.PI * 2
-      decorPositions.push(new THREE.Vector3(x, y, z))
-      i++
+      const v = 0.75 + Math.random() * 0.35
+      col[i * 3] = base.r * v
+      col[i * 3 + 1] = base.g * v
+      col[i * 3 + 2] = base.b * v
     }
-    for (const n of nodes)
-      for (let k = 0; k < perCluster; k++)
-        put(
-          n.pos[0] + (Math.random() - 0.5) * 44,
-          n.pos[1] + (Math.random() - 0.5) * 30,
-          n.pos[2] + (Math.random() - 0.5) * 34,
-        )
-    for (let k = 0; k < globalCount; k++)
-      put((Math.random() - 0.5) * 240, (Math.random() - 0.5) * 120, (Math.random() - 0.5) * 160 - 15)
+    const nodeColor = new THREE.Color(COL_NODE)
+    nodes.forEach((n, k) => {
+      const idx = decorCount + k
+      targetPositions[idx * 3] = n.pos[0]
+      targetPositions[idx * 3 + 1] = n.pos[1]
+      targetPositions[idx * 3 + 2] = n.pos[2]
+      size[idx] = 6
+      off[idx] = Math.random() * Math.PI * 2
+      col[idx * 3] = nodeColor.r
+      col[idx * 3 + 1] = nodeColor.g
+      col[idx * 3 + 2] = nodeColor.b
+    })
+    // 入场：从随机远处飞向目标位置
+    for (let i = 0; i < totalCount; i++) {
+      const dx = targetPositions[i * 3]
+      const dy = targetPositions[i * 3 + 1]
+      const dz = targetPositions[i * 3 + 2]
+      const dir = new THREE.Vector3(dx, dy, dz).normalize()
+      const dist = 60 + Math.random() * 160
+      startPositions[i * 3] = dx + dir.x * dist + (Math.random() - 0.5) * 60
+      startPositions[i * 3 + 1] = dy + dir.y * dist + (Math.random() - 0.5) * 60
+      startPositions[i * 3 + 2] = dz + dir.z * dist + (Math.random() - 0.5) * 60
+      pos[i * 3] = startPositions[i * 3]
+      pos[i * 3 + 1] = startPositions[i * 3 + 1]
+      pos[i * 3 + 2] = startPositions[i * 3 + 2]
+    }
     starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     starGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
     starGeo.setAttribute('aOffset', new THREE.BufferAttribute(off, 1))
+    starGeo.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
   }
-  const starMat = makeStarMaterial(COL_STAR, 1)
+  const starMat = makeStarMaterial(1.3, 340)
   const stars = new THREE.Points(starGeo, starMat)
   nebulaGroup.add(stars)
 
-  /* ---------- 「智学纪要」文字点阵（视觉主体） ---------- */
-  const textPtsArr = sampleTextPoints('智学纪要')
-  const textGeo = new THREE.BufferGeometry()
-  const textPositions: THREE.Vector3[] = []
-  {
-    const size = new Float32Array(textPtsArr.length / 3)
-    const off = new Float32Array(textPtsArr.length / 3)
-    for (let i = 0; i < textPtsArr.length / 3; i++) {
-      size[i] = 2 + (Math.random() - 0.5) * 0.6
-      off[i] = Math.random() * Math.PI * 2
-      textPositions.push(new THREE.Vector3(textPtsArr[i * 3], textPtsArr[i * 3 + 1], textPtsArr[i * 3 + 2]))
-    }
-    textGeo.setAttribute('position', new THREE.BufferAttribute(textPtsArr, 3))
-    textGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
-    textGeo.setAttribute('aOffset', new THREE.BufferAttribute(off, 1))
-  }
-  const textMat = makeStarMaterial(COL_TEXT, 1.6, 380)
-  const textPoints = new THREE.Points(textGeo, textMat)
-  textPoints.position.set(0, 45, -24)
-  nebulaGroup.add(textPoints)
-
-  /* ---------- 功能节点（橙色） ---------- */
+  /* ---------- 功能节点 rig（光圈/标签/点击区，随 nebulaGroup 旋转） ---------- */
   interface NodeRig {
     def: NebulaNode
     group: THREE.Group
@@ -248,30 +198,12 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelEl: HTMLElement
     hitRadius: number
     ring: THREE.Mesh
+    pointIndex: number
   }
   const rigs: NodeRig[] = []
-  for (const def of nodes) {
+  for (const [k, def] of nodes.entries()) {
     const group = new THREE.Group()
     group.position.set(def.pos[0], def.pos[1], def.pos[2])
-
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(1.1, 24, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffc857 }),
-    )
-    group.add(core)
-
-    const halo = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: glowTex,
-        color: COL_NODE,
-        transparent: true,
-        opacity: 0.7,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false,
-      }),
-    )
-    halo.scale.setScalar(3.2)
-    group.add(halo)
 
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(2.8, 3.2, 32),
@@ -280,7 +212,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
         transparent: true,
         opacity: 0.5,
         side: THREE.DoubleSide,
-        depthWrite: false,
+        depthWrite: true,
       }),
     )
     group.add(ring)
@@ -301,68 +233,71 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       focusNode(def)
     })
 
-    scene.add(group)
-    rigs.push({ def, group, hit, labelEl, hitRadius, ring })
+    nebulaGroup.add(group)
+    rigs.push({ def, group, hit, labelEl, hitRadius, ring, pointIndex: decorCount + k })
   }
 
-  /* ---------- 连线：LineSegments2（真实线宽 1.5，透明度随距离衰减） ---------- */
+  /* ---------- 统一距离阈值连线（节点是网络普通一员） ---------- */
   const lineMat = new LineMaterial({
     vertexColors: true,
-    linewidth: 2,
+    linewidth: 1.2,
     transparent: true,
-    opacity: 0.6,
+    opacity: reduced() ? 1 : 0,
     worldUnits: false,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   })
   lineMat.resolution.set(host.clientWidth || 1, host.clientHeight || 1)
+  const lineGeo = new LineSegmentsGeometry()
+  let segMeta: Array<{ a: number; b: number; f: number }> = []
   {
-    const base = new THREE.Color(COL_LINE)
-    const tint = new THREE.Color(COL_TEXT)
-    const mixed = new THREE.Color()
+    const all: THREE.Vector3[] = []
+    for (let i = 0; i < decorCount; i++)
+      all.push(new THREE.Vector3(targetPositions[i * 3], targetPositions[i * 3 + 1], targetPositions[i * 3 + 2]))
+    nodes.forEach((n, k) => all.push(new THREE.Vector3(n.pos[0], n.pos[1], n.pos[2])))
+
+    const white = new THREE.Color(0xffffff)
     const pts: number[] = []
     const cols: number[] = []
-    const MAX_SEG = 7000
-    let seg = 0
-    const push = (a: THREE.Vector3, b: THREE.Vector3, maxD: number, strength: number, towardText = false) => {
-      const d = a.distanceTo(b)
-      if (d > maxD || d < 0.0001) return
-      const f = (maxD > 1e8 ? 1 : 1 - d / maxD) * strength
-      if (f < 0.04) return
-      mixed.copy(base)
-      if (towardText) mixed.lerp(tint, 0.55)
-      mixed.multiplyScalar(f)
-      pts.push(a.x, a.y, a.z, b.x, b.y, b.z)
-      cols.push(mixed.r, mixed.g, mixed.b, mixed.r, mixed.g, mixed.b)
-      seg++
-    }
-    const nodePos = rigs.map((r) => r.group.position)
-    for (let i = 0; i < nodePos.length; i++)
-      for (let j = i + 1; j < nodePos.length; j++) push(nodePos[i], nodePos[j], 1e9, 0.25)
-    const TEXT_OFF = new THREE.Vector3(0, 45, -24)
-    const textLinePos = textPositions.map((v) => v.clone().add(TEXT_OFF))
-    for (let i = 0; i < textLinePos.length && seg < MAX_SEG; i++)
-      for (let j = i + 1; j < textLinePos.length && seg < MAX_SEG; j++)
-        push(textLinePos[i], textLinePos[j], 3.3, 0.45, true)
-    for (const np of nodePos) for (const dp of decorPositions) push(np, dp, 30, 0.6)
-    for (let i = 0; i < decorPositions.length && seg < MAX_SEG; i++)
-      for (let j = i + 1; j < decorPositions.length && seg < MAX_SEG; j++)
-        push(decorPositions[i], decorPositions[j], 30, 0.45)
-    const geo = new LineSegmentsGeometry()
-    geo.setPositions(pts)
-    geo.setColors(cols)
-    const lines = new LineSegments2(geo, lineMat)
-    nebulaGroup.add(lines)
+    segMeta = []
+    for (let i = 0; i < all.length; i++)
+      for (let j = i + 1; j < all.length; j++) {
+        const d = all[i].distanceTo(all[j])
+        if (d > LINE_THRESHOLD) continue
+        const f = 0.06 + (1 - d / LINE_THRESHOLD) * 0.18
+        pts.push(all[i].x, all[i].y, all[i].z, all[j].x, all[j].y, all[j].z)
+        cols.push(white.r * f, white.g * f, white.b * f, white.r * f, white.g * f, white.b * f)
+        segMeta.push({ a: i, b: j, f })
+      }
+    lineGeo.setPositions(pts)
+    lineGeo.setColors(cols)
+    nebulaGroup.add(new LineSegments2(lineGeo, lineMat))
   }
 
-  /* ---------- 后处理 ---------- */
+  /** 悬停聚焦：与节点相连的线提亮 0.5，其余压到 0.05 */
+  const lineColorAttr = lineGeo.getAttribute('instanceColor') as THREE.InstancedBufferAttribute | null
+  function applyLineFocus(hover: NodeRig | null) {
+    if (!lineColorAttr) return
+    for (let s = 0; s < segMeta.length; s++) {
+      const m = segMeta[s]
+      const hitSeg = hover ? m.a === hover.pointIndex || m.b === hover.pointIndex : false
+      const f = hover ? (hitSeg ? 0.5 : 0.05) : m.f
+      lineColorAttr.setXYZ(s * 2, f, f, f)
+      lineColorAttr.setXYZ(s * 2 + 1, f, f, f)
+    }
+    lineColorAttr.needsUpdate = true
+  }
+
+  /* ---------- 后处理：Bokeh 景深 + 低强度泛光 ---------- */
   const composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
+  const bokeh = new BokehPass(scene, camera, { focus: 110, aperture: 0.00015, maxblur: 0.008 })
+  composer.addPass(bokeh)
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(host.clientWidth || 1, host.clientHeight || 1),
-    2.2,
+    1.2,
+    0.5,
     0.6,
-    0.2,
   )
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
@@ -379,7 +314,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     curY = curTY = window.innerHeight / 2
     const onOver = (e: PointerEvent) => {
       const t = e.target as Element | null
-      cursorEl?.classList.toggle('big', !!t?.closest?.('button, a, .nv-label'))
+      cursorEl?.classList.toggle('big', !!t?.closest?.('button, a, .nv-label, [data-clickable]'))
     }
     document.addEventListener('pointerover', onOver)
     disposeCursors.push(() => document.removeEventListener('pointerover', onOver))
@@ -398,16 +333,14 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     toLook: THREE.Vector3
     rig: NodeRig | null
   } | null = null
+  let lastInteract = performance.now()
 
   const mouse = { x: 0, y: 0 }
   const lookCur = HOME_LOOK.clone()
   const basePos = HOME_POS.clone()
+  const anchorWorld = new THREE.Vector3()
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
-
-  function setBigCursor(v: boolean) {
-    cursorEl?.classList.toggle('big', v || !!hovered)
-  }
 
   function setHover(rig: NodeRig | null) {
     if (hovered === rig) return
@@ -421,12 +354,20 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.group.scale.setScalar(1.12)
     }
     renderer.domElement.style.cursor = 'none'
-    setBigCursor(!!rig)
+    cursorEl?.classList.toggle('big', !!rig)
+    applyLineFocus(rig)
   }
 
   function startFlight(rig: NodeRig | null, instant: boolean) {
-    const to = rig ? rig.group.position.clone().add(new THREE.Vector3(0, 0, 12)) : HOME_POS.clone()
-    const toLook = rig ? rig.group.position.clone() : HOME_LOOK.clone()
+    const to = new THREE.Vector3()
+    const toLook = new THREE.Vector3()
+    if (rig) {
+      rig.group.getWorldPosition(toLook)
+      to.copy(toLook).add(new THREE.Vector3(0, 0, 12))
+    } else {
+      to.copy(HOME_POS)
+      toLook.copy(HOME_LOOK)
+    }
     if (instant || reduced()) {
       camera.position.copy(to)
       lookCur.copy(toLook)
@@ -481,9 +422,11 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     drag.sx = drag.x = e.clientX
     drag.sy = drag.y = e.clientY
     drag.vx = drag.vy = 0
+    lastInteract = performance.now()
     cursorEl?.classList.add('drag')
   }
   const onPointerMove = (e: PointerEvent) => {
+    lastInteract = performance.now()
     const rect = host.getBoundingClientRect()
     const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1
     const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1
@@ -516,12 +459,14 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     const rect = host.getBoundingClientRect()
     mouse.x = ((e.touches[0].clientX - rect.left) / rect.width) * 2 - 1
     mouse.y = ((e.touches[0].clientY - rect.top) / rect.height) * 2 - 1
+    lastInteract = performance.now()
   }
   const onPointerUp = () => {
     drag.on = false
     cursorEl?.classList.remove('drag')
   }
   const onClick = () => {
+    lastInteract = performance.now()
     if (drag.moved) return
     if (mode === 'overview' && hovered) focusNode(hovered.def)
   }
@@ -550,10 +495,34 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   /* ---------- 渲染循环 ---------- */
   const clock = new THREE.Clock()
   let raf = 0
+  const introStart = performance.now()
+  let introDone = reduced()
+  if (introDone) {
+    ;(starGeo.getAttribute('position') as THREE.BufferAttribute).copyArray(targetPositions)
+    ;(starGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+    starMat.uniforms.uOpacity.value = 1
+    lineMat.opacity = 1
+  }
+  const posAttr = starGeo.getAttribute('position') as THREE.BufferAttribute
   const loop = () => {
     raf = requestAnimationFrame(loop)
     const t = clock.getElapsedTime()
 
+    if (!introDone) {
+      const p = Math.min((performance.now() - introStart) / INTRO_MS, 1)
+      const e = easeOutCubic(p)
+      for (let i = 0; i < totalCount * 3; i++) {
+        posAttr.array[i] = startPositions[i] + (targetPositions[i] - startPositions[i]) * e
+      }
+      posAttr.needsUpdate = true
+      starMat.uniforms.uOpacity.value = e
+      lineMat.opacity = e
+      if (p >= 1) introDone = true
+    }
+
+    if (!drag.on && performance.now() - lastInteract > 2500) {
+      nebulaGroup.rotation.y += 0.0004
+    }
     if (!drag.on && (Math.abs(drag.vx) > 0.0001 || Math.abs(drag.vy) > 0.0001)) {
       nebulaGroup.rotation.y += drag.vx
       nebulaGroup.rotation.x = THREE.MathUtils.clamp(nebulaGroup.rotation.x + drag.vy, -1.1, 1.1)
@@ -585,14 +554,14 @@ export function useNebulaNav(opts: NebulaNavOptions) {
         }
       }
     } else if (mode === 'focused' && focused && !reduced()) {
-      const anchor = focused.group.position
+      focused.group.getWorldPosition(anchorWorld)
       basePos.set(
-        anchor.x + Math.sin(t * 0.4) * 0.6 + mouse.x * 8 * 0.4,
-        anchor.y + 1.2 + Math.cos(t * 0.32) * 0.45 + mouse.y * 5 * 0.4,
-        anchor.z + 12,
+        anchorWorld.x + Math.sin(t * 0.4) * 0.6 + mouse.x * 8 * 0.4,
+        anchorWorld.y + 1.2 + Math.cos(t * 0.32) * 0.45 + mouse.y * 5 * 0.4,
+        anchorWorld.z + 12,
       )
       camera.position.lerp(basePos, 0.05)
-      lookCur.lerp(anchor, 0.05)
+      lookCur.lerp(anchorWorld, 0.05)
       camera.lookAt(lookCur)
     } else if (mode === 'overview') {
       basePos.set(HOME_POS.x + mouse.x * 8, HOME_POS.y + mouse.y * 5, HOME_POS.z)
@@ -603,7 +572,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
 
     const frozen = reduced() ? 0 : t
     starMat.uniforms.uTime.value = frozen
-    textMat.uniforms.uTime.value = frozen
 
     for (const rig of rigs) {
       const target = rig === hovered ? 1.12 : 1
@@ -645,11 +613,11 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     })
     starGeo.dispose()
     starMat.dispose()
-    textGeo.dispose()
-    textMat.dispose()
+    lineGeo.dispose()
     lineMat.dispose()
     glowTex.dispose()
     bloom.dispose()
+    bokeh.dispose()
     composer.dispose()
     renderer.dispose()
     renderer.domElement.remove()
