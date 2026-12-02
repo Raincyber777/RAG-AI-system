@@ -431,6 +431,17 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
+<style>
+/* 主标题字体：优设标题黑（本地子集 woff2，仅含实际使用字符） */
+@font-face {
+  font-family: 'YouSheBiaoTiHei';
+  src: url('/fonts/YouSheBiaoTiHei-subset.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+</style>
+
 <style scoped>
 .nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #0a0a0b; }
 .nv-host { position: absolute; inset: 0; }
@@ -451,7 +462,8 @@ onBeforeUnmount(() => {
 }
 .hero-title.dim { opacity: 0; }
 .hero-title h1 {
-  font-size: clamp(48px, 8vw, 96px); font-weight: 300; letter-spacing: 0.12em; margin: 0 0 0 0.12em;
+  font-family: 'YouSheBiaoTiHei', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  font-size: clamp(48px, 8vw, 96px); font-weight: 400; letter-spacing: 0.08em; margin: 0 0 0 0.08em;
   color: #fff; background: transparent; backdrop-filter: none;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 60px rgba(255, 255, 255, 0.08);
 }
@@ -627,12 +639,33 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 4px; padding: 8px 20px;
   backdrop-filter: blur(8px);
-  transform: translate3d(var(--x, -9999px), var(--y, -9999px), 0) translate(-50%, -180%);
+  transform: translate3d(var(--x, -9999px), var(--y, -9999px), 0) translate(-50%, -220%);
   will-change: transform;
   backface-visibility: hidden;
   transform-style: preserve-3d;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.3s ease;
   pointer-events: auto; user-select: none;
+}
+/* 连接线：标签底部竖直向下指向光环 */
+.nv-label::after {
+  content: ''; position: absolute; left: 50%; top: 100%;
+  width: 1px; height: 28px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.1));
+  transform: translateX(-50%);
+}
+/* 连接线末端锚点圆点 */
+.nv-label::before {
+  content: ''; position: absolute; left: 50%; top: calc(100% + 26px);
+  width: 3px; height: 3px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  transform: translateX(-50%);
+}
+.nv-label.is-primary::after {
+  width: 1.5px;
+  background: linear-gradient(to bottom, rgba(255, 107, 53, 0.7), rgba(255, 107, 53, 0.2));
+}
+.nv-label.is-primary::before {
+  background: #ff6b35; box-shadow: 0 0 6px #ff6b35;
 }
 .nv-label.on {
   background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.5);
