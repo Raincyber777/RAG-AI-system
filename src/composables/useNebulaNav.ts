@@ -168,17 +168,17 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     })
     // 入场：从随机远处飞向目标位置
     for (let i = 0; i < totalCount; i++) {
-      const dx = targetPositions[i * 3]
-      const dy = targetPositions[i * 3 + 1]
-      const dz = targetPositions[i * 3 + 2]
+      const dx = targetPositions[i * 3] ?? 0
+      const dy = targetPositions[i * 3 + 1] ?? 0
+      const dz = targetPositions[i * 3 + 2] ?? 0
       const dir = new THREE.Vector3(dx, dy, dz).normalize()
       const dist = 60 + Math.random() * 160
       startPositions[i * 3] = dx + dir.x * dist + (Math.random() - 0.5) * 60
       startPositions[i * 3 + 1] = dy + dir.y * dist + (Math.random() - 0.5) * 60
       startPositions[i * 3 + 2] = dz + dir.z * dist + (Math.random() - 0.5) * 60
-      pos[i * 3] = startPositions[i * 3]
-      pos[i * 3 + 1] = startPositions[i * 3 + 1]
-      pos[i * 3 + 2] = startPositions[i * 3 + 2]
+      pos[i * 3] = startPositions[i * 3]!
+      pos[i * 3 + 1] = startPositions[i * 3 + 1]!
+      pos[i * 3 + 2] = startPositions[i * 3 + 2]!
     }
     starGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
     starGeo.setAttribute('aSize', new THREE.BufferAttribute(size, 1))
@@ -259,15 +259,18 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     const pts: number[] = []
     const cols: number[] = []
     segMeta = []
-    for (let i = 0; i < all.length; i++)
+    for (let i = 0; i < all.length; i++) {
+      const va = all[i]!
       for (let j = i + 1; j < all.length; j++) {
-        const d = all[i].distanceTo(all[j])
+        const vb = all[j]!
+        const d = va.distanceTo(vb)
         if (d > LINE_THRESHOLD) continue
         const f = 0.06 + (1 - d / LINE_THRESHOLD) * 0.18
-        pts.push(all[i].x, all[i].y, all[i].z, all[j].x, all[j].y, all[j].z)
+        pts.push(va.x, va.y, va.z, vb.x, vb.y, vb.z)
         cols.push(white.r * f, white.g * f, white.b * f, white.r * f, white.g * f, white.b * f)
         segMeta.push({ a: i, b: j, f })
       }
+    }
     lineGeo.setPositions(pts)
     lineGeo.setColors(cols)
     nebulaGroup.add(new LineSegments2(lineGeo, lineMat))
@@ -278,7 +281,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   function applyLineFocus(hover: NodeRig | null) {
     if (!lineColorAttr) return
     for (let s = 0; s < segMeta.length; s++) {
-      const m = segMeta[s]
+      const m = segMeta[s]!
       const hitSeg = hover ? m.a === hover.pointIndex || m.b === hover.pointIndex : false
       const f = hover ? (hitSeg ? 0.5 : 0.05) : m.f
       lineColorAttr.setXYZ(s * 2, f, f, f)
@@ -474,14 +477,16 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     if (mode === 'overview') {
       raycaster.setFromCamera(ndc, camera)
       const hits = raycaster.intersectObjects(rigs.map((r) => r.hit), false)
-      setHover(hits.length ? rigs.find((r) => r.hit === hits[0].object) ?? null : null)
+      const hitRig = hits.length ? rigs.find((r) => r.hit === hits[0]!.object) ?? null : null
+      setHover(hitRig)
     } else setHover(null)
   }
   const onTouchMove = (e: TouchEvent) => {
-    if (!e.touches.length) return
+    const touch = e.touches[0]
+    if (!touch) return
     const rect = host.getBoundingClientRect()
-    mouse.x = ((e.touches[0].clientX - rect.left) / rect.width) * 2 - 1
-    mouse.y = ((e.touches[0].clientY - rect.top) / rect.height) * 2 - 1
+    mouse.x = ((touch.clientX - rect.left) / rect.width) * 2 - 1
+    mouse.y = ((touch.clientY - rect.top) / rect.height) * 2 - 1
     lastInteract = performance.now()
   }
   const onPointerUp = () => {
@@ -520,13 +525,16 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   let raf = 0
   const introStart = performance.now()
   let introDone = reduced()
+  const uOpacity = starMat.uniforms.uOpacity as THREE.IUniform<number>
+  const uTimeU = starMat.uniforms.uTime as THREE.IUniform<number>
   if (introDone) {
     ;(starGeo.getAttribute('position') as THREE.BufferAttribute).copyArray(targetPositions)
     ;(starGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
-    starMat.uniforms.uOpacity.value = 1
+    uOpacity.value = 1
     lineMat.opacity = 1
   }
   const posAttr = starGeo.getAttribute('position') as THREE.BufferAttribute
+  const posArr = posAttr.array as Float32Array
   const loop = () => {
     raf = requestAnimationFrame(loop)
     const t = clock.getElapsedTime()
@@ -535,10 +543,12 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const p = Math.min((performance.now() - introStart) / INTRO_MS, 1)
       const e = easeOutCubic(p)
       for (let i = 0; i < totalCount * 3; i++) {
-        posAttr.array[i] = startPositions[i] + (targetPositions[i] - startPositions[i]) * e
+        const sv = startPositions[i] ?? 0
+        const tv = targetPositions[i] ?? 0
+        posArr[i] = sv + (tv - sv) * e
       }
       posAttr.needsUpdate = true
-      starMat.uniforms.uOpacity.value = e
+      uOpacity.value = e
       lineMat.opacity = e
       if (p >= 1) introDone = true
     }
@@ -598,7 +608,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
 
     const frozen = reduced() ? 0 : t
-    starMat.uniforms.uTime.value = frozen
+    uTimeU.value = frozen
 
     for (const rig of rigs) {
       const target = rig === hovered ? 1.12 : 1
