@@ -620,13 +620,18 @@ onBeforeUnmount(() => {
 <style>
 /* CSS2D 动态元素拿不到 scoped 属性，用全局样式 */
 .nv-label {
+  position: absolute; left: 0; top: 0;
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.85); white-space: nowrap;
   letter-spacing: 0.12em;
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 4px; padding: 8px 20px;
   backdrop-filter: blur(8px);
-  transition: all 0.2s ease, opacity 0.3s ease;
+  transform: translate3d(var(--x, -9999px), var(--y, -9999px), 0) translate(-50%, -180%);
+  will-change: transform;
+  backface-visibility: hidden;
+  transform-style: preserve-3d;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.3s ease;
   pointer-events: auto; user-select: none;
 }
 .nv-label.on {

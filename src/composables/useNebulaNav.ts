@@ -4,7 +4,6 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
-import { CSS2DObject, CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
@@ -64,14 +63,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   renderer.setClearColor(BG, 1)
   host.appendChild(renderer.domElement)
   renderer.domElement.style.display = 'block'
-
-  const labelRenderer = new CSS2DRenderer()
-  labelRenderer.setSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight)
-  labelRenderer.domElement.style.position = 'absolute'
-  labelRenderer.domElement.style.top = '0'
-  labelRenderer.domElement.style.left = '0'
-  labelRenderer.domElement.style.pointerEvents = 'none'
-  host.appendChild(labelRenderer.domElement)
 
   const scene = new THREE.Scene()
   scene.fog = new THREE.FogExp2(BG, 0.0055)
@@ -195,11 +186,17 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     def: NebulaNode
     group: THREE.Group
     hit: THREE.Mesh
-    labelEl: HTMLElement | null
+    labelEl: HTMLElement
     hitRadius: number
     ring: THREE.Mesh
     pointIndex: number
+    disp: { x: number; y: number; init: boolean }
   }
+
+  /** 标签 DOM 层：定位由 updateLabels 手动驱动（CSS 变量），不用 CSS2DRenderer */
+  const labelLayer = document.createElement('div')
+  labelLayer.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;'
+  host.appendChild(labelLayer)
   const rigs: NodeRig[] = []
   for (const [k, def] of nodes.entries()) {
     const isPrimary = def.name === 'login'
@@ -226,16 +223,23 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     const labelEl = document.createElement('div')
     labelEl.className = isPrimary ? 'nv-label is-primary' : 'nv-label'
     labelEl.textContent = def.label
-    const labelObj = new CSS2DObject(labelEl)
-    labelObj.position.set(0, isPrimary ? 5.8 : 3, 0)
-    group.add(labelObj)
+    labelLayer.appendChild(labelEl)
     labelEl.addEventListener('click', (e) => {
       e.stopPropagation()
       focusNode(def)
     })
 
     nebulaGroup.add(group)
-    rigs.push({ def, group, hit, labelEl, hitRadius, ring, pointIndex: decorCount + k })
+    rigs.push({
+      def,
+      group,
+      hit,
+      labelEl,
+      hitRadius,
+      ring,
+      pointIndex: decorCount + k,
+      disp: { x: 0, y: 0, init: false },
+    })
   }
 
   /* ---------- 统一距离阈值连线（节点是网络普通一员） ---------- */
@@ -492,7 +496,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     camera.updateProjectionMatrix()
     renderer.setSize(w, h)
     composer.setSize(w, h)
-    labelRenderer.setSize(w, h)
     lineMat.resolution.set(w, h)
   }
   const ro = new ResizeObserver(resize)
@@ -501,6 +504,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   /* ---------- 渲染循环 ---------- */
   const clock = new THREE.Clock()
   let raf = 0
+  let frame = 0
   const introStart = performance.now()
   let introDone = reduced()
   const uOpacity = starMat.uniforms.uOpacity as THREE.IUniform<number>
@@ -513,36 +517,41 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   }
   const posAttr = starGeo.getAttribute('position') as THREE.BufferAttribute
   const posArr = posAttr.array as Float32Array
-  const loop = () => {
-    raf = requestAnimationFrame(loop)
-    const t = clock.getElapsedTime()
 
-    // 标签禁区避让 + 视口边界钳制：投影落入标题区（x 30%~70%、y 25%~70%）隐藏；飞行中仅保留目标节点标签
+  /** 标签定位：render 之后调用（使用最新相机矩阵）；lerp 平滑 + 边界钳制 + 禁区避让 */
+  function updateLabels() {
     const hw = host.clientWidth || window.innerWidth
     const hh = host.clientHeight || window.innerHeight
     for (const rig of rigs) {
-      if (!rig.labelEl) continue
       rig.group.getWorldPosition(anchorWorld)
       const v = anchorWorld.project(camera)
-      const sx = v.x * 0.5 + 0.5
-      const sy = -v.y * 0.5 + 0.5
-      const inside = sx > 0.3 && sx < 0.7 && sy > 0.25 && sy < 0.7
+      const tX = (v.x * 0.5 + 0.5) * hw
+      const tY = (-v.y * 0.5 + 0.5) * hh
+      if (!rig.disp.init) {
+        rig.disp.x = tX
+        rig.disp.y = tY
+        rig.disp.init = true
+      }
+      rig.disp.x += (tX - rig.disp.x) * 0.15
+      rig.disp.y += (tY - rig.disp.y) * 0.15
+      const pad = rig.def.name === 'login' ? 170 : 110
+      const cx = Math.round(Math.min(Math.max(rig.disp.x, pad), hw - pad))
+      const cy = Math.round(Math.min(Math.max(rig.disp.y, pad), hh - pad))
+      rig.labelEl.style.setProperty('--x', `${cx}px`)
+      rig.labelEl.style.setProperty('--y', `${cy}px`)
+      const nx = tX / hw
+      const ny = tY / hh
+      const inside = nx > 0.3 && nx < 0.7 && ny > 0.25 && ny < 0.7
       const notTarget = flight !== null && flight.rig !== rig
       const target = inside || notTarget ? '0' : '1'
       if (rig.labelEl.style.opacity !== target) rig.labelEl.style.opacity = target
-      // 边界约束：标签视口位置限制在 [pad, 宽/高 - pad]，主标签更宽需更大内边距
-      const pad = rig.def.name === 'login' ? 170 : 110
-      const px = sx * hw
-      const py = sy * hh
-      let mx = 0
-      let my = 0
-      if (px < pad) mx = pad - px
-      else if (px > hw - pad) mx = hw - pad - px
-      if (py < pad) my = pad - py
-      else if (py > hh - pad) my = hh - pad - py
-      rig.labelEl.style.marginLeft = `${Math.round(mx)}px`
-      rig.labelEl.style.marginTop = `${Math.round(my)}px`
     }
+  }
+
+  const loop = () => {
+    raf = requestAnimationFrame(loop)
+    frame++
+    const t = clock.getElapsedTime()
 
     if (!introDone) {
       const p = Math.min((performance.now() - introStart) / INTRO_MS, 1)
@@ -625,7 +634,8 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
 
     composer.render()
-    labelRenderer.render(scene, camera)
+    // 拖拽期间隔帧更新标签，进一步降低抖动
+    if (!(drag.on && frame % 2 !== 0)) updateLabels()
   }
   loop()
 
@@ -657,7 +667,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     composer.dispose()
     renderer.dispose()
     renderer.domElement.remove()
-    labelRenderer.domElement.remove()
+    labelLayer.remove()
   }
 
   return { focusNode, goOverview, dispose, isMobile, projectNode, setUiLocked }
