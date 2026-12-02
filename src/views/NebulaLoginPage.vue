@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import LogoMark from '@/components/LogoMark.vue'
 import PolicyModal from '@/components/PolicyModal.vue'
+import AppIcon from '@/components/AppIcon.vue'
 import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav } from '@/composables/useNebulaNav'
@@ -29,6 +30,11 @@ const isMobileRef = ref(false)
 let nav: ReturnType<typeof useNebulaNav> | null = null
 
 /* ---------- 表单状态 ---------- */
+type LoginType = 'email' | 'phone'
+const loginType = ref<LoginType>('email')
+const showLoginPwd = ref(false)
+const showRegPwd = ref(false)
+const forgotOpen = ref(false)
 const loginAccount = ref('')
 const loginPwd = ref('')
 const regName = ref('')
@@ -65,8 +71,8 @@ function syncQuery(node: NebulaNode | null) {
 }
 
 /* ---------- 登录气泡 ---------- */
-const BUBBLE_W = 380
-const BUBBLE_H_EST = 500
+const BUBBLE_W = 460
+const BUBBLE_H_EST = 640
 
 function positionBubble() {
   const node = NAV_NODES.find((n) => n.name === 'login')
@@ -141,13 +147,22 @@ function startLogin() {
 async function submitLogin() {
   if (authLoading.value) return
   authError.value = ''
-  if (!loginAccount.value || !loginPwd.value) {
-    authError.value = '请填写账号与密码'
+  const account = loginAccount.value.trim()
+  if (!account || !loginPwd.value) {
+    authError.value = loginType.value === 'email' ? '请填写邮箱与密码' : '请填写手机号与密码'
+    return
+  }
+  if (loginType.value === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(account)) {
+    authError.value = '请填写正确的邮箱'
+    return
+  }
+  if (loginType.value === 'phone' && !/^1[3-9]\d{9}$/.test(account)) {
+    authError.value = '请填写正确的手机号'
     return
   }
   authLoading.value = true
   try {
-    const payload = await authLogin(loginAccount.value.trim(), loginPwd.value)
+    const payload = await authLogin(account, loginPwd.value)
     ElMessage.success('登录成功，即将进入课堂')
     closeBubble(false)
     if (payload.user?.role === 'admin') {
@@ -228,6 +243,12 @@ async function submitRegister() {
 
 function switchTab(t: 'login' | 'register') {
   loginTab.value = t
+  authError.value = ''
+  forgotOpen.value = false
+}
+
+function switchLoginType(t: LoginType) {
+  loginType.value = t
   authError.value = ''
 }
 
@@ -318,8 +339,28 @@ onBeforeUnmount(() => {
           <Transition name="form-slide" mode="out-in">
             <form v-if="loginTab === 'login'" key="login" class="f-card" @submit.prevent="submitLogin">
               <h3 class="f-title">登录</h3>
-              <input v-model.trim="loginAccount" class="nv-input" placeholder="邮箱 / 手机号" autocomplete="username" />
-              <input v-model="loginPwd" class="nv-input" type="password" placeholder="密码" autocomplete="current-password" />
+              <div class="seg-tabs" role="tablist">
+                <button class="seg-tab" :class="{ on: loginType === 'email' }" type="button" @click="switchLoginType('email')">邮箱登录</button>
+                <button class="seg-tab" :class="{ on: loginType === 'phone' }" type="button" @click="switchLoginType('phone')">手机号登录</button>
+              </div>
+              <input
+                v-model.trim="loginAccount"
+                class="nv-input"
+                :placeholder="loginType === 'email' ? '邮箱' : '手机号'"
+                :autocomplete="loginType === 'email' ? 'email' : 'tel'"
+              />
+              <div class="pwd-wrap">
+                <input
+                  v-model="loginPwd"
+                  class="nv-input"
+                  :type="showLoginPwd ? 'text' : 'password'"
+                  placeholder="密码"
+                  autocomplete="current-password"
+                />
+                <button class="eye" type="button" tabindex="-1" @click="showLoginPwd = !showLoginPwd">
+                  <AppIcon :name="showLoginPwd ? 'eye' : 'lock'" :size="16" />
+                </button>
+              </div>
               <div class="captcha-row">
                 <input v-model="loginCaptchaInput" class="nv-input captcha-input" placeholder="图形验证码" maxlength="4" />
                 <CanvasCaptcha @generated="(c) => (loginExpectedCode = c)" />
@@ -328,6 +369,12 @@ onBeforeUnmount(() => {
               <button class="nv-submit" type="submit" :disabled="authLoading || !loginVerified">
                 {{ authLoading ? '登录中…' : loginVerified ? '登 录' : '请输入图形验证码' }}
               </button>
+              <p class="assist-row">
+                <span>还没有账号？</span>
+                <button class="assist-link" type="button" @click="switchTab('register')">去注册</button>
+                <i class="assist-sep">|</i>
+                <button class="assist-link" type="button" @click="forgotOpen = true">忘记密码？</button>
+              </p>
             </form>
             <form v-else key="register" class="f-card" @submit.prevent="submitRegister">
               <h3 class="f-title">注册</h3>
@@ -340,7 +387,18 @@ onBeforeUnmount(() => {
                   {{ codeSending ? '发送中…' : codeCountdown > 0 ? `${codeCountdown}s` : '获取验证码' }}
                 </button>
               </div>
-              <input v-model="regPwd" class="nv-input" type="password" placeholder="设置密码" autocomplete="new-password" />
+              <div class="pwd-wrap">
+                <input
+                  v-model="regPwd"
+                  class="nv-input"
+                  :type="showRegPwd ? 'text' : 'password'"
+                  placeholder="设置密码"
+                  autocomplete="new-password"
+                />
+                <button class="eye" type="button" tabindex="-1" @click="showRegPwd = !showRegPwd">
+                  <AppIcon :name="showRegPwd ? 'eye' : 'lock'" :size="16" />
+                </button>
+              </div>
               <label class="agree-line">
                 <input v-model="agree" type="checkbox" />
                 <span>我已阅读并同意<a @click.prevent="showPolicy('terms')">《用户协议》</a>与<a @click.prevent="showPolicy('privacy')">《隐私政策》</a></span>
@@ -355,6 +413,13 @@ onBeforeUnmount(() => {
               </button>
             </form>
           </Transition>
+          <div v-if="forgotOpen" class="forgot-panel">
+            <h3 class="f-title">找回密码</h3>
+            <p class="forgot-text">
+              为保障账号安全，当前版本暂不支持自助找回密码。请联系班级管理员，在管理端为您重置密码后使用新密码登录。
+            </p>
+            <button class="nv-submit" type="button" @click="forgotOpen = false">返回登录</button>
+          </div>
         </div>
         <div class="tab-switch">
           <span :class="{ on: loginTab === 'login' }" @click="switchTab('login')">登录</span>
@@ -450,7 +515,7 @@ onBeforeUnmount(() => {
 /* ===== 登录气泡 ===== */
 .bubble-anchor { position: absolute; z-index: 50; pointer-events: none; }
 .login-bubble {
-  position: relative; width: 380px; box-sizing: border-box; padding: 32px;
+  position: relative; width: 460px; box-sizing: border-box; padding: 40px;
   background: rgba(28, 28, 30, 0.92); backdrop-filter: blur(20px);
   border-radius: 16px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
   transform: scale(0); opacity: 0;
@@ -479,10 +544,10 @@ onBeforeUnmount(() => {
 .bubble-close:hover { color: #fff; }
 
 /* ===== 单表单滑动切换 ===== */
-.form-stack { position: relative; min-height: 320px; }
-.f-card { position: relative; display: flex; flex-direction: column; gap: 12px; }
+.form-stack { position: relative; min-height: 420px; }
+.f-card { position: relative; display: flex; flex-direction: column; gap: 14px; }
 .f-card.is-active { transform: translateY(0) scale(1) rotateX(0); opacity: 1; filter: blur(0); z-index: 2; }
-.f-title { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: 0.2em; margin: 0 0 2px; }
+.f-title { font-size: 18px; font-weight: 700; color: #fff; letter-spacing: 0.2em; margin: 0 0 2px; }
 .form-slide-enter-active, .form-slide-leave-active {
   transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1), transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -490,35 +555,60 @@ onBeforeUnmount(() => {
 .form-slide-leave-to { opacity: 0; transform: translateX(-24px); }
 .nv-input {
   width: 100%; box-sizing: border-box; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 10px;
-  padding: 11px 14px; font-size: 13px; color: #ededed; background: rgba(255, 255, 255, 0.04); outline: none;
+  padding: 14px 16px; font-size: 14.5px; color: #ededed; background: rgba(255, 255, 255, 0.04); outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .nv-input::placeholder { color: rgba(232, 232, 232, 0.35); }
 .nv-input:focus { border-color: rgba(255, 107, 53, 0.6); box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.12); }
-.code-row { display: flex; gap: 8px; }
+.code-row { display: flex; gap: 10px; }
 .code-row .nv-input { flex: 1; }
-.code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 12px; font-size: 12px; transition: all 0.15s ease; }
+.code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 16px; height: 48px; font-size: 13px; transition: all 0.15s ease; }
 .code-btn:disabled { opacity: 0.5; }
-.captcha-row { display: flex; gap: 8px; align-items: center; }
+.captcha-row { display: flex; gap: 10px; align-items: center; }
 .captcha-input { flex: 1; letter-spacing: 0.2em; text-transform: uppercase; }
-.login-bubble .login-bubble-scroll { min-height: 320px; }
 .agree-line {
-  display: flex; align-items: flex-start; gap: 6px; font-size: 11.5px;
+  display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px;
   color: rgba(232, 232, 232, 0.55); line-height: 1.5;
 }
 .agree-line input { margin-top: 2px; accent-color: #ff6b35; }
 .agree-line a { color: #ff6b35; }
-.nv-form-err { font-size: 12px; color: #ff6b6b; margin: -6px 0; }
+.nv-form-err { font-size: 12.5px; color: #ff6b6b; margin: -6px 0; }
 .nv-submit {
-  border: none; border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 700; color: #0a0a0b;
+  border: none; border-radius: 10px; padding: 14px; font-size: 15.5px; font-weight: 700; color: #0a0a0b;
   background: #ff6b35; letter-spacing: 0.2em; transition: all 0.18s ease; margin-top: 2px;
 }
 .nv-submit:hover:not(:disabled) { background: #ff7d4d; }
 .nv-submit:disabled { opacity: 0.6; }
-.tab-switch { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; color: rgba(232, 232, 232, 0.4); }
+.tab-switch { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; font-size: 14px; color: rgba(232, 232, 232, 0.4); }
 .tab-switch span { padding: 2px 6px; transition: color 0.2s ease; }
 .tab-switch span.on { color: #ff6b35; font-weight: 700; }
 .tab-switch i { font-style: normal; opacity: 0.4; }
+
+/* 登录类型 tab + 密码眼睛 + 辅助行 + 找回密码面板 */
+.seg-tabs { display: flex; gap: 6px; background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 4px; }
+.seg-tab { flex: 1; border: none; background: transparent; padding: 10px 0; font-size: 13.5px; font-weight: 600; color: rgba(232, 232, 232, 0.5); border-radius: 8px; transition: all 0.15s ease; }
+.seg-tab.on { background: rgba(255, 107, 53, 0.18); color: #ff6b35; }
+.pwd-wrap { position: relative; }
+.pwd-wrap .nv-input { padding-right: 46px; }
+.eye {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  border: none; background: transparent; color: rgba(232, 232, 232, 0.45);
+  display: flex; padding: 3px; transition: color 0.15s ease;
+}
+.eye:hover { color: #fff; }
+.assist-row {
+  display: flex; justify-content: center; align-items: center; gap: 6px;
+  font-size: 12.5px; color: rgba(232, 232, 232, 0.45); margin: -4px 0 0;
+}
+.assist-link { border: none; background: transparent; color: rgba(232, 232, 232, 0.6); font-size: 12.5px; padding: 2px 4px; transition: color 0.15s ease; }
+.assist-link:hover { color: #ff6b35; }
+.assist-sep { font-style: normal; opacity: 0.35; }
+.forgot-panel {
+  position: absolute; inset: 0; z-index: 3;
+  background: rgba(28, 28, 30, 0.96); border-radius: 12px;
+  display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 8px 4px;
+}
+.forgot-text { font-size: 14px; line-height: 2; color: rgba(232, 232, 232, 0.7); margin: 0; }
 
 @media (max-width: 899px) {
   .bubble-anchor { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
