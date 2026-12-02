@@ -311,15 +311,14 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   if (!isMobile) {
     cursorEl = document.createElement('div')
     cursorEl.className = 'nv-cursor'
-    const dot = document.createElement('i')
-    dot.className = 'dot'
-    cursorEl.appendChild(dot)
+    cursorEl.innerHTML =
+      '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M5.5 3.2 L5.5 20.5 L9.8 16.4 L12.6 22.5 L15.4 21.2 L12.6 15.2 L18.5 14.8 Z" fill="#FF6B35" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/></svg>'
     document.body.appendChild(cursorEl)
     curX = curTX = window.innerWidth / 2
     curY = curTY = window.innerHeight / 2
     const onOver = (e: PointerEvent) => {
       const t = e.target as Element | null
-      cursorEl?.classList.toggle('big', !!t?.closest?.('button, a, .nv-label, [data-clickable]'))
+      cursorEl?.classList.toggle('is-active', !!t?.closest?.('button, a, .nv-label, [data-clickable]'))
     }
     document.addEventListener('pointerover', onOver)
     disposeCursors.push(() => document.removeEventListener('pointerover', onOver))
@@ -361,7 +360,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.group.scale.setScalar(1.12)
     }
     renderer.domElement.style.cursor = 'none'
-    cursorEl?.classList.toggle('big', !!rig)
+    cursorEl?.classList.toggle('is-active', !!rig)
     applyLineFocus(rig)
   }
 
@@ -449,7 +448,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     drag.sy = drag.y = e.clientY
     drag.vx = drag.vy = 0
     lastInteract = performance.now()
-    cursorEl?.classList.add('drag')
+    cursorEl?.classList.add('is-pressed')
   }
   const onPointerMove = (e: PointerEvent) => {
     lastInteract = performance.now()
@@ -491,7 +490,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   }
   const onPointerUp = () => {
     drag.on = false
-    cursorEl?.classList.remove('drag')
+    cursorEl?.classList.remove('is-pressed')
   }
   const onClick = () => {
     lastInteract = performance.now()
@@ -620,7 +619,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     if (cursorEl) {
       curX += (curTX - curX) * 0.6
       curY += (curTY - curY) * 0.6
-      cursorEl.style.transform = `translate3d(${curX}px, ${curY}px, 0) translate(-50%, -50%)`
+      cursorEl.style.transform = `translate3d(${curX - 5}px, ${curY - 4}px, 0)`
     }
 
     composer.render()

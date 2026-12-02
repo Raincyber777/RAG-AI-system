@@ -250,10 +250,9 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="hero-title" :class="{ dim: active }">
-      <h1>智学纪要</h1>
-      <div class="hero-divider"></div>
-      <p class="hero-sub">多模态课堂知识助手</p>
-      <button class="hero-cta" type="button" @click="startLogin">开 始 使 用</button>
+      <h1 class="hero-anim a1">智学纪要</h1>
+      <p class="hero-sub hero-anim a2">多模态课堂知识助手</p>
+      <button class="hero-cta hero-anim a3" type="button" @click="startLogin">开 始 使 用</button>
     </div>
 
     <div class="nv-hint">移动鼠标环视星域 · 拖拽旋转 · 点击星球进入页面</div>
@@ -353,25 +352,42 @@ onBeforeUnmount(() => {
 
 /* ===== 标题 ===== */
 .hero-title { position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; z-index: 4; transition: opacity 0.5s ease; }
+.hero-title::before {
+  content: ''; position: absolute; inset: -80px -120px; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at center, rgba(10, 10, 11, 0.6) 0%, transparent 70%);
+}
 .hero-title.dim { opacity: 0; }
 .hero-title h1 {
   font-size: clamp(48px, 8vw, 96px); font-weight: 300; letter-spacing: 0.12em; margin: 0 0 0 0.12em;
-  color: #fff; text-shadow: 0 0 40px rgba(255, 255, 255, 0.15);
+  color: #fff; background: transparent; backdrop-filter: none;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 60px rgba(255, 255, 255, 0.08);
 }
-.hero-divider { width: 40px; height: 2px; margin: 20px auto; background: linear-gradient(90deg, transparent, #ff6b35, transparent); }
-.hero-sub { font-size: 13px; letter-spacing: 0.35em; margin: 0 0 0 0.35em; color: rgba(255, 255, 255, 0.45); }
+.hero-sub {
+  font-size: clamp(15px, 1.8vw, 20px); letter-spacing: 0.35em; margin: 28px 0 0 0.35em;
+  color: rgba(255, 255, 255, 0.55); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
 .hero-cta {
   pointer-events: auto; position: relative; z-index: 0; overflow: hidden;
-  margin-top: 40px; background: transparent; border: 1px solid rgba(255, 107, 53, 0.5); border-radius: 2px;
-  color: #ff6b35; letter-spacing: 0.2em; padding: 14px 44px; font-size: 13px; font-weight: 600;
-  transition: color 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  margin-top: 48px; background: transparent; border: 1.5px solid rgba(255, 107, 53, 0.5); border-radius: 2px;
+  color: #ff6b35; letter-spacing: 0.25em; padding: 18px 64px; font-size: 16px; font-weight: 600;
+  transition: color 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease, box-shadow 0.25s ease;
 }
 .hero-cta::before {
   content: ''; position: absolute; inset: 0; background: #ff6b35; z-index: -1;
   transform: scaleX(0); transform-origin: left; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .hero-cta:hover::before { transform: scaleX(1); }
-.hero-cta:hover { color: #0a0a0b; }
+.hero-cta:hover { color: #0a0a0b; transform: translateY(-2px); box-shadow: 0 8px 24px rgba(255, 107, 53, 0.3); }
+
+/* 标题区入场：依次淡入上浮 */
+.hero-anim { animation: hero-rise 1.2s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
+.hero-anim.a1 { animation-delay: 0.3s; }
+.hero-anim.a2 { animation-delay: 0.6s; }
+.hero-anim.a3 { animation-delay: 0.9s; }
+@keyframes hero-rise {
+  from { opacity: 0; transform: translateY(30px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 
 /* ===== 业务节点面板 ===== */
 .nv-panel {
@@ -480,31 +496,18 @@ onBeforeUnmount(() => {
 .nv-label.on { color: #fff; border-color: rgba(255, 107, 53, 0.85); background: rgba(255, 107, 53, 0.18); box-shadow: 0 0 14px rgba(255, 107, 53, 0.45); }
 
 .nv-cursor {
-  position: fixed; left: 0; top: 0; width: 24px; height: 24px;
+  position: fixed; left: 0; top: 0; width: 28px; height: 28px;
   pointer-events: none !important; z-index: 99999;
-  transition: opacity 0.2s ease;
+  transform-origin: 6px 6px;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+  transition: filter 0.2s ease;
 }
-.nv-cursor::before {
-  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1px;
-  background: rgba(255, 255, 255, 0.6); transform: translateY(-50%) rotate(0deg);
-  transition: transform 0.2s ease, background 0.2s ease;
+.nv-cursor svg { display: block; transition: transform 0.2s ease; }
+.nv-cursor.is-active {
+  filter: drop-shadow(0 0 8px #ff6b35) drop-shadow(0 0 16px rgba(255, 107, 53, 0.6));
 }
-.nv-cursor::after {
-  content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px;
-  background: rgba(255, 255, 255, 0.6); transform: translateX(-50%) rotate(0deg);
-  transition: transform 0.2s ease, background 0.2s ease;
-}
-.nv-cursor .dot {
-  position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; border-radius: 50%;
-  background: #ff6b35; box-shadow: 0 0 8px #ff6b35;
-  transform: translate(-50%, -50%);
-  transition: width 0.2s ease, height 0.2s ease;
-}
-.nv-cursor.big::before { transform: translateY(-50%) rotate(45deg); }
-.nv-cursor.big::after { transform: translateX(-50%) rotate(45deg); }
-.nv-cursor.big .dot { width: 8px; height: 8px; }
-.nv-cursor.drag::before, .nv-cursor.drag::after { background: #ff6b35; }
-.nv-cursor.drag .dot { background: #fff; box-shadow: 0 0 8px #fff; }
+.nv-cursor.is-active svg { transform: scale(1.15); }
+.nv-cursor.is-pressed svg { transform: scale(0.9); }
 @media (hover: none) {
   .nebula-page, .nebula-page * { cursor: auto !important; }
   .nebula-page input, .nebula-page textarea { cursor: text !important; }
