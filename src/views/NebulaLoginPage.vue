@@ -621,18 +621,22 @@ onBeforeUnmount(() => {
 /* CSS2D 动态元素拿不到 scoped 属性，用全局样式 */
 .nv-label {
   display: inline-flex; align-items: center; gap: 5px;
-  font-size: 15px; font-weight: 600; color: #fff; white-space: nowrap;
-  letter-spacing: 0.1em;
-  background: rgba(20, 20, 22, 0.85); border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 6px; padding: 8px 18px;
-  transition: all 0.15s ease, opacity 0.3s ease;
+  font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, 0.85); white-space: nowrap;
+  letter-spacing: 0.12em;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px; padding: 8px 20px;
+  backdrop-filter: blur(8px);
+  transition: all 0.2s ease, opacity 0.3s ease;
   pointer-events: auto; user-select: none;
 }
+.nv-label.on {
+  background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.5);
+  color: #fff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
+}
 .nv-label.is-primary {
-  font-size: 17px; padding: 12px 28px;
-  background: rgba(255, 107, 53, 0.15); border-color: rgba(255, 107, 53, 0.6);
+  font-size: 17px; padding: 12px 28px; letter-spacing: 0.1em;
+  background: rgba(255, 107, 53, 0.15); border: 1px solid rgba(255, 107, 53, 0.6);
   color: #ff6b35; box-shadow: 0 0 20px rgba(255, 107, 53, 0.3);
 }
-.nv-label.on { color: #fff; border-color: rgba(255, 107, 53, 0.85); background: rgba(255, 107, 53, 0.18); box-shadow: 0 0 14px rgba(255, 107, 53, 0.45); }
-.nv-label.is-primary.on { color: #ff6b35; border-color: rgba(255, 107, 53, 0.9); background: rgba(255, 107, 53, 0.25); }
+.nv-label.is-primary.on { color: #ff6b35; border-color: rgba(255, 107, 53, 0.9); background: rgba(255, 107, 53, 0.25); box-shadow: 0 0 20px rgba(255, 107, 53, 0.3); }
 </style>

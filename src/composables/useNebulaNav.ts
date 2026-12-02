@@ -161,7 +161,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       targetPositions[idx * 3] = n.pos[0]
       targetPositions[idx * 3 + 1] = n.pos[1]
       targetPositions[idx * 3 + 2] = n.pos[2]
-      size[idx] = n.name === 'login' ? 12 : 6
+      size[idx] = n.name === 'login' ? 14 : 8
       off[idx] = Math.random() * Math.PI * 2
       col[idx * 3] = nodeColor.r
       col[idx * 3 + 1] = nodeColor.g
@@ -207,18 +207,18 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     group.position.set(def.pos[0], def.pos[1], def.pos[2])
 
     const ring = new THREE.Mesh(
-      isPrimary ? new THREE.RingGeometry(4.9, 5.6, 32) : new THREE.RingGeometry(2.8, 3.2, 32),
+      isPrimary ? new THREE.RingGeometry(5.6, 6.2, 32) : new THREE.RingGeometry(3.8, 4.2, 32),
       new THREE.MeshBasicMaterial({
-        color: COL_NODE,
+        color: isPrimary ? COL_NODE : 0xffffff,
         transparent: true,
-        opacity: 0.5,
+        opacity: isPrimary ? 0.7 : 0.35,
         side: THREE.DoubleSide,
         depthWrite: true,
       }),
     )
     group.add(ring)
 
-    const hitRadius = isMobile ? 6 : isPrimary ? 6 : 3.5
+    const hitRadius = isMobile ? 7 : isPrimary ? 7 : 4.5
     const hit = new THREE.Mesh(new THREE.SphereGeometry(hitRadius, 12, 12), new THREE.MeshBasicMaterial({ visible: false }))
     hit.userData.name = def.name
     group.add(hit)
@@ -227,7 +227,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelEl.className = isPrimary ? 'nv-label is-primary' : 'nv-label'
     labelEl.textContent = def.label
     const labelObj = new CSS2DObject(labelEl)
-    labelObj.position.set(0, isPrimary ? 5 : 2.2, 0)
+    labelObj.position.set(0, isPrimary ? 5.8 : 3, 0)
     group.add(labelObj)
     labelEl.addEventListener('click', (e) => {
       e.stopPropagation()
@@ -517,7 +517,9 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     raf = requestAnimationFrame(loop)
     const t = clock.getElapsedTime()
 
-    // 标签禁区避让：投影落入标题区（x 30%~70%、y 25%~70%）时隐藏标签；飞行中仅保留目标节点标签
+    // 标签禁区避让 + 视口边界钳制：投影落入标题区（x 30%~70%、y 25%~70%）隐藏；飞行中仅保留目标节点标签
+    const hw = host.clientWidth || window.innerWidth
+    const hh = host.clientHeight || window.innerHeight
     for (const rig of rigs) {
       if (!rig.labelEl) continue
       rig.group.getWorldPosition(anchorWorld)
@@ -528,6 +530,18 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const notTarget = flight !== null && flight.rig !== rig
       const target = inside || notTarget ? '0' : '1'
       if (rig.labelEl.style.opacity !== target) rig.labelEl.style.opacity = target
+      // 边界约束：标签视口位置限制在 [pad, 宽/高 - pad]，主标签更宽需更大内边距
+      const pad = rig.def.name === 'login' ? 170 : 110
+      const px = sx * hw
+      const py = sy * hh
+      let mx = 0
+      let my = 0
+      if (px < pad) mx = pad - px
+      else if (px > hw - pad) mx = hw - pad - px
+      if (py < pad) my = pad - py
+      else if (py > hh - pad) my = hh - pad - py
+      rig.labelEl.style.marginLeft = `${Math.round(mx)}px`
+      rig.labelEl.style.marginTop = `${Math.round(my)}px`
     }
 
     if (!introDone) {
@@ -605,7 +619,9 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const target = rig === hovered ? 1.12 : 1
       const s = rig.group.scale.x + (target - rig.group.scale.x) * 0.15
       rig.group.scale.setScalar(s)
-      rig.ring.scale.setScalar(1 + Math.sin(frozen * 2) * 0.15)
+      const spd = rig.def.name === 'login' ? 2.5 : 1.5
+      const amp = rig.def.name === 'login' ? 0.18 : 0.08
+      rig.ring.scale.setScalar(1 + Math.sin(frozen * spd) * amp)
     }
 
     composer.render()
