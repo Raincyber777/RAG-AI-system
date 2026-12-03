@@ -4,10 +4,9 @@
  * 星云网络即站点外壳：功能节点对应业务页面，登录/注册走登录节点气泡
  * 节点配置见 config/nebulaNav.ts，WebGL 核心在 composables/useNebulaNav.ts
  */
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, reactive, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import LogoMark from '@/components/LogoMark.vue'
 import PolicyModal from '@/components/PolicyModal.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
@@ -70,9 +69,9 @@ function syncQuery(node: NebulaNode | null) {
   router.replace({ query: q })
 }
 
-/* ---------- 登录气泡 ---------- */
-const BUBBLE_W = 460
-const BUBBLE_H_EST = 640
+/* ---------- 登录气泡：视口自适应四向定位 ---------- */
+const MARGIN = 24
+const GAP = 40
 
 function positionBubble() {
   const node = NAV_NODES.find((n) => n.name === 'login')
@@ -83,38 +82,53 @@ function positionBubble() {
   if (!pt || isMobileRef.value) {
     bubblePos.left = '50%'
     bubblePos.top = '50%'
-    bubblePos.origin = 'center'
     return
   }
-  const openLeft = pt.x > vw * 0.55
-  const above = pt.y > vh * 0.5
-  let x = openLeft ? pt.x - BUBBLE_W - 24 : pt.x + 24
-  const anchorY = above ? pt.y - 24 : pt.y + 24
-  let y = anchorY
-  x = Math.min(Math.max(x, 40), vw - BUBBLE_W - 40)
-  y = Math.min(Math.max(y, 40), vh - BUBBLE_H_EST - 40)
+  // 真实尺寸优先，未挂载时用估算值
+  const el = document.querySelector('.login-bubble') as HTMLElement | null
+  const bw = el?.offsetWidth || 460
+  const bh = el?.offsetHeight || 620
+  // 水平：优先节点右侧 → 左侧 → 水平居中
+  let x = pt.x + GAP
+  if (x + bw > vw - MARGIN) x = pt.x - GAP - bw
+  if (x + bw > vw - MARGIN || x < MARGIN) x = (vw - bw) / 2
+  // 垂直：与节点垂直居中 → 底部超界上移 → 顶部不足贴 margin
+  let y = pt.y - bh / 2
+  if (y + bh > vh - MARGIN) y = vh - MARGIN - bh
+  if (y < MARGIN) y = MARGIN
+  // 兜底钳制
+  x = Math.max(MARGIN, Math.min(x, vw - bw - MARGIN))
+  y = Math.max(MARGIN, Math.min(y, vh - bh - MARGIN))
   bubblePos.left = `${Math.round(x)}px`
   bubblePos.top = `${Math.round(y)}px`
-  bubblePos.origin = openLeft ? (above ? 'bottom right' : 'top right') : above ? 'bottom left' : 'top left'
-  bubblePos.above = above
 }
 
 function onViewportResize() {
   if (bubbleOpen.value && !isMobileRef.value) positionBubble()
 }
 
+// 登录/注册高度不同：切换且气泡开着时重新定位
+watch(loginTab, () => {
+  if (bubbleOpen.value && !isMobileRef.value) nextTick(positionBubble)
+})
+
+/* ---------- 标题悬停（JS 驱动：hero-title 为 PE none，:hover 不生效） ---------- */
+const heroHovered = ref(false)
+const heroEl = ref<HTMLElement | null>(null)
+void heroEl
+function onGlobalPointerMove(e: PointerEvent) {
+  const el = heroEl.value
+  if (!el) return
+  const r = el.getBoundingClientRect()
+  heroHovered.value = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom
+}
+
 function openBubble() {
   positionBubble()
   bubbleOpen.value = true
-  requestAnimationFrame(() => {
-    // 量取真实高度后做二次收口
-    const el = document.querySelector('.login-bubble') as HTMLElement | null
-    if (el && !isMobileRef.value) {
-      const vh = window.innerHeight
-      const top = parseInt(bubblePos.top, 10)
-      const realH = el.offsetHeight
-      if (top + realH > vh - 40) bubblePos.top = `${Math.max(vh - realH - 40, 40)}px`
-    }
+  // 等真实尺寸渲染完再做一次精确定位
+  nextTick(() => {
+    positionBubble()
     requestAnimationFrame(() => {
       bubbleShown.value = true
     })
@@ -254,6 +268,7 @@ function switchLoginType(t: LoginType) {
 
 onMounted(() => {
   if (!host.value) return
+  window.addEventListener('pointermove', onGlobalPointerMove, { passive: true })
   nav = useNebulaNav({
     host: host.value,
     nodes: NAV_NODES,
@@ -282,6 +297,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize)
+  window.removeEventListener('pointermove', onGlobalPointerMove)
   if (codeTimer) clearInterval(codeTimer)
   nav?.dispose()
   nav = null
@@ -293,18 +309,16 @@ onBeforeUnmount(() => {
     <div ref="host" class="nv-host"></div>
     <div class="nv-vignette"></div>
 
-    <header class="nv-brand">
-      <LogoMark :size="26" />
-      <span class="nv-brand-name">智学纪要 · 多模态课堂知识助手</span>
-    </header>
-
-    <div class="hero-title" :class="{ dim: active }">
-      <h1 class="hero-anim a1">智学纪要</h1>
+    <div class="hero-title" :class="{ dim: active, hovered: heroHovered }">
+      <h1 ref="heroEl" class="hero-anim a1">
+        <span class="text-wrap">
+          <span class="text-cn">智学纪要</span>
+          <span class="text-en" aria-hidden="true">ZXJY</span>
+        </span>
+      </h1>
       <p class="hero-sub hero-anim a2">多模态课堂知识助手</p>
       <button class="hero-cta hero-anim a3" type="button" @click="startLogin">开 始 使 用</button>
     </div>
-
-    <div class="nv-hint">移动鼠标环视星域 · 拖拽旋转 · 点击星球进入页面</div>
 
     <Transition name="nv-fade">
       <section v-if="active && active.name !== 'login'" class="nv-panel">
@@ -331,8 +345,7 @@ onBeforeUnmount(() => {
     <div v-if="bubbleOpen" class="bubble-anchor" :style="{ left: bubblePos.left, top: bubblePos.top }">
       <div
         class="login-bubble"
-        :class="{ show: bubbleShown, above: bubblePos.origin === 'bottom left', center: bubblePos.origin === 'center', mobile: isMobileRef }"
-        :style="{ transformOrigin: bubblePos.origin }"
+        :class="{ show: bubbleShown, mobile: isMobileRef }"
       >
         <button class="bubble-close" type="button" @click="closeBubble()">×</button>
         <div class="form-stack">
@@ -440,6 +453,14 @@ onBeforeUnmount(() => {
   font-style: normal;
   font-display: swap;
 }
+/* ZXJY 悬停态科幻字体（Latin 700，6.5KB） */
+@font-face {
+  font-family: 'Orbitron';
+  src: url('/fonts/orbitron-latin-700.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
 </style>
 
 <style scoped>
@@ -449,13 +470,18 @@ onBeforeUnmount(() => {
   position: fixed; inset: 0; z-index: 3; pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 40%, rgba(0, 0, 0, 0.5) 100%);
 }
-.nv-brand { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 18px 26px; z-index: 5; pointer-events: none; }
-.nv-brand-name { font-size: 14px; font-weight: 700; color: #ededed; letter-spacing: 0.04em; }
-.nv-brand-tag { font-size: 11px; color: #ff6b35; border: 1px solid rgba(255, 107, 53, 0.45); border-radius: 999px; padding: 1px 9px; }
-.nv-hint { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 12.5px; color: rgba(232, 232, 232, 0.4); letter-spacing: 0.12em; z-index: 5; pointer-events: none; }
-
 /* ===== 标题 ===== */
 .hero-title { position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; z-index: 4; transition: opacity 0.5s ease; }
+/* 标题子树禁用一切模糊/滤镜，杜绝「未模糊矩形」合成层残影 */
+.hero-title,
+.hero-title *,
+.hero-title::before,
+.hero-title::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+  will-change: auto;
+}
 .hero-title::before {
   content: ''; position: absolute; inset: -80px -120px; z-index: -1; pointer-events: none;
   background: radial-gradient(ellipse at center, rgba(10, 10, 11, 0.6) 0%, transparent 70%);
@@ -463,18 +489,42 @@ onBeforeUnmount(() => {
 .hero-title.dim { opacity: 0; }
 .hero-title h1 {
   font-family: 'YouSheBiaoTiHei', 'PingFang SC', 'Microsoft YaHei', sans-serif;
-  font-size: clamp(48px, 8vw, 96px); font-weight: 400; letter-spacing: 0.08em; margin: 0 0 0 0.08em;
-  color: #fff; background: transparent; backdrop-filter: none;
+  font-size: clamp(72px, 11vw, 160px); font-weight: 400; letter-spacing: 0.06em; margin: 0 0 0 0.06em;
+  color: #fff; background: transparent;
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 60px rgba(255, 255, 255, 0.08);
 }
+.text-wrap { position: relative; display: inline-block; min-width: 8em; }
+.text-cn, .text-en {
+  display: inline-block;
+  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1), transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.text-cn { color: #fff; }
+.text-en {
+  position: absolute; inset: 0;
+  font-family: 'Orbitron', 'YouSheBiaoTiHei', sans-serif; font-weight: 700; letter-spacing: 0.15em;
+  background: linear-gradient(120deg, #ff6b35 0%, #ffb088 25%, #fff 50%, #ffb088 75%, #ff6b35 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  opacity: 0;
+  transform: translateZ(0) translateY(20px) scale(0.9);
+}
+.hero-title.hovered .text-cn { opacity: 0; transform: translateY(-20px) scale(0.9); }
+.hero-title.hovered .text-en {
+  opacity: 1; transform: translateZ(0) translateY(0) scale(1);
+  animation: hero-shine 2s linear infinite;
+}
+@keyframes hero-shine {
+  to { background-position: 200% center; }
+}
 .hero-sub {
-  font-size: clamp(15px, 1.8vw, 20px); letter-spacing: 0.35em; margin: 28px 0 0 0.35em;
+  font-size: clamp(17px, 2vw, 24px); letter-spacing: 0.35em; margin: 32px 0 0 0.35em;
   color: rgba(255, 255, 255, 0.55); text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 .hero-cta {
   pointer-events: auto; position: relative; z-index: 0; overflow: hidden;
-  margin-top: 48px; background: transparent; border: 1.5px solid rgba(255, 107, 53, 0.5); border-radius: 2px;
-  color: #ff6b35; letter-spacing: 0.25em; padding: 18px 64px; font-size: 16px; font-weight: 600;
+  margin-top: 56px; background: transparent; border: 1.5px solid rgba(255, 107, 53, 0.5); border-radius: 2px;
+  color: #ff6b35; letter-spacing: 0.3em; padding: 22px 80px; font-size: 18px; font-weight: 600;
   transition: color 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease, box-shadow 0.25s ease;
 }
 .hero-cta::before {
@@ -486,12 +536,12 @@ onBeforeUnmount(() => {
 
 /* 飞行时隐藏首页内容 */
 .nebula-page.is-flying .hero-title,
-.nebula-page.is-flying .hero-cta,
-.nebula-page.is-flying .nv-hint {
-  opacity: 0; transform: translateY(-20px); pointer-events: none;
-  transition: opacity 0.5s ease, transform 0.5s ease;
+.nebula-page.is-flying .hero-cta {
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.5s ease;
 }
-.nebula-page.is-flying .hero-cta { transition: opacity 0.5s ease, transform 0.5s ease; }
+.nebula-page.is-flying .hero-title { transform: translate(-50%, calc(-50% - 20px)); }
+.nebula-page.is-flying .hero-cta { transform: translateY(-20px); transition: opacity 0.5s ease, transform 0.5s ease; }
 
 /* 标题区入场：依次淡入上浮 */
 .hero-anim { animation: hero-rise 1.2s cubic-bezier(0.4, 0, 0.2, 1) backwards; }
@@ -531,6 +581,7 @@ onBeforeUnmount(() => {
   background: rgba(28, 28, 30, 0.92); backdrop-filter: blur(20px);
   border-radius: 16px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
   transform: scale(0); opacity: 0;
+  transform-origin: top left;
   pointer-events: auto;
   max-height: calc(100vh - 80px); overflow-y: auto; overscroll-behavior: contain;
   transition: transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -539,15 +590,11 @@ onBeforeUnmount(() => {
 .login-bubble::-webkit-scrollbar-thumb { background: rgba(255, 107, 53, 0.4); border-radius: 2px; }
 .login-bubble::-webkit-scrollbar-track { background: transparent; }
 .login-bubble.show { transform: scale(1); opacity: 1; }
+/* 连接尖角：指向左侧的登录节点 */
 .login-bubble::before {
-  content: ''; position: absolute; top: -8px; left: 22px; width: 16px; height: 16px;
+  content: ''; position: absolute; top: 40px; left: -8px; width: 16px; height: 16px;
   background: rgba(28, 28, 30, 0.92); transform: rotate(45deg); border-radius: 3px;
 }
-.login-bubble.above { position: absolute; bottom: 0; }
-.login-bubble.above::before { top: auto; bottom: -8px; }
-.bubble-anchor:has(.login-bubble.above) { position: absolute; }
-.bubble-anchor:has(.login-bubble.above) .login-bubble { transform-origin: bottom left; }
-.bubble-anchor:has(.login-bubble.center) { position: fixed; top: 50% !important; left: 50% !important; transform: translate(-50%, -50%); }
 .login-bubble.mobile { width: 90vw; }
 .bubble-close {
   position: absolute; top: 10px; right: 14px; border: none; background: transparent;
@@ -598,8 +645,15 @@ onBeforeUnmount(() => {
 
 /* 登录类型 tab + 密码眼睛 + 辅助行 + 找回密码面板 */
 .seg-tabs { display: flex; gap: 6px; background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 4px; }
-.seg-tab { flex: 1; border: none; background: transparent; padding: 10px 0; font-size: 13.5px; font-weight: 600; color: rgba(232, 232, 232, 0.5); border-radius: 8px; transition: all 0.15s ease; }
-.seg-tab.on { background: rgba(255, 107, 53, 0.18); color: #ff6b35; }
+.seg-tab,
+.seg-tab:focus,
+.seg-tab:active {
+  box-shadow: none !important;
+  text-shadow: none;
+  outline: none;
+}
+.seg-tab { flex: 1; border: 1px solid transparent; background: transparent; padding: 10px 0; font-size: 13.5px; font-weight: 600; color: rgba(232, 232, 232, 0.5); border-radius: 8px; transition: all 0.15s ease; }
+.seg-tab.on { background: rgba(255, 107, 53, 0.15); border: 1px solid rgba(255, 107, 53, 0.4); color: #ff6b35; }
 .pwd-wrap { position: relative; }
 .pwd-wrap .nv-input { padding-right: 46px; }
 .eye {

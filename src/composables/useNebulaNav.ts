@@ -67,7 +67,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const scene = new THREE.Scene()
   scene.fog = new THREE.FogExp2(BG, 0.0055)
 
-  const camera = new THREE.PerspectiveCamera(75, (host.clientWidth || 1) / (host.clientHeight || 1), 0.1, 600)
+  const camera = new THREE.PerspectiveCamera(70, (host.clientWidth || 1) / (host.clientHeight || 1), 0.1, 600)
   camera.position.copy(HOME_POS)
 
   const glowTex = makeGlowTexture()
@@ -582,13 +582,13 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const e = easeOutExpo(p)
       camera.position.lerpVectors(flight.from, flight.to, e)
       lookCur.lerpVectors(flight.fromLook, flight.toLook, e)
-      camera.fov = 75 + 15 * Math.sin(p * Math.PI)
+      camera.fov = 70 + 15 * Math.sin(p * Math.PI)
       camera.updateProjectionMatrix()
       camera.lookAt(lookCur)
       if (p >= 1) {
         const rig = flight.rig
         flight = null
-        camera.fov = 75
+        camera.fov = 70
         camera.updateProjectionMatrix()
         if (rig) {
           mode = 'focused'
