@@ -51,6 +51,11 @@ const authError = ref('')
 const authLoading = ref(false)
 const regMismatch = computed(() => regConfirm.value.length > 0 && regConfirm.value !== regPwd.value)
 
+/** 流程描述中的箭头高亮为橙色 */
+function arw(s: string) {
+  return s.replace(/→/g, '<span class="arw">→</span>')
+}
+
 /** 页面级 Toast：挂 body，3s 自动移除 */
 function showToast(text: string, type: 'success' | 'error' = 'success') {
   const el = document.createElement('div')
@@ -447,49 +452,57 @@ onBeforeUnmount(() => {
       </section>
     </Transition>
 
-    <div v-if="bubbleOpen" class="bubble-anchor" :style="{ left: bubblePos.left, top: bubblePos.top }">
-      <div
-        class="login-bubble"
-        :class="{ show: bubbleShown, mobile: isMobileRef }"
-      >
+    <div v-if="bubbleOpen" class="bubble-anchor" :class="{ 'with-mask': !!sectionBubble }" :style="{ left: bubblePos.left, top: bubblePos.top }">
+      <div v-if="sectionBubble" class="modal-mask"></div>
+
+      <!-- 板块内容弹窗：产品功能 / 使用流程 / 常见问题（未登录可看） -->
+      <div v-if="sectionBubble" class="content-modal" :class="{ show: bubbleShown }">
+        <button class="modal-close" type="button" aria-label="关闭" @click="closeBubble()">×</button>
+        <h3 class="modal-title">{{ sectionMeta[sectionBubble]?.title }}</h3>
+        <p class="modal-guide">{{ sectionMeta[sectionBubble]?.sub }}</p>
+
+        <!-- 产品功能：两列网格卡片 -->
+        <div v-if="sectionBubble === 'product'" class="feat-grid">
+          <div v-for="(f, i) in features" :key="f.title" class="feat-card" :style="{ '--i': i }">
+            <span class="feat-ico">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path v-if="f.icon === 'upload'" d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2" />
+                <path v-else-if="f.icon === 'layers'" d="M12 3l9 5-9 5-9-5 9-5zm-9 9l9 5 9-5m-18 5l9 5 9-5" />
+                <path v-else-if="f.icon === 'link'" d="M10 14a4 4 0 006 0l3-3a4 4 0 00-6-6l-1 1m-2 9a4 4 0 01-6 0l3-3a4 4 0 016 0" />
+                <path v-else d="M17 3l4 4-11 11H6v-4L17 3z" />
+              </svg>
+            </span>
+            <div class="feat-name">{{ f.title }}</div>
+            <p class="feat-desc" v-html="arw(f.desc)"></p>
+          </div>
+        </div>
+
+        <!-- 使用流程：序号徽章卡片 -->
+        <div v-else-if="sectionBubble === 'how'" class="step-cards">
+          <div v-for="(s, i) in steps" :key="s.title" class="step-card" :style="{ '--i': i }">
+            <div class="step-head">
+              <span class="step-badge">{{ i + 1 }}</span>
+              <span class="step-name">{{ s.title }}</span>
+            </div>
+            <p class="step-desc" v-html="arw(s.desc)"></p>
+          </div>
+        </div>
+
+        <!-- 常见问题：手风琴 -->
+        <div v-else class="faq-acc">
+          <div v-for="(f, i) in faqs" :key="f.q" class="faq-item" :class="{ open: faqOpenIdx === i }" :style="{ '--i': i }">
+            <button class="faq-q" type="button" @click="faqOpenIdx = faqOpenIdx === i ? -1 : i">
+              <span class="faq-q-text">{{ f.q }}</span>
+              <span class="faq-plus"></span>
+            </button>
+            <div class="faq-a"><p>{{ f.a }}</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 登录 / 注册气泡 -->
+      <div v-else class="login-bubble" :class="{ show: bubbleShown, mobile: isMobileRef }">
         <button class="bubble-close" type="button" @click="closeBubble()">×</button>
-
-        <!-- 板块内容气泡：产品功能 / 使用流程 / 常见问题（未登录可看） -->
-        <template v-if="sectionBubble">
-          <h3 class="f-title">{{ sectionMeta[sectionBubble]?.title }}</h3>
-          <p class="bubble-sub">{{ sectionMeta[sectionBubble]?.sub }}</p>
-
-          <div v-if="sectionBubble === 'product'" class="feat-grid">
-            <div v-for="f in features" :key="f.title" class="feat-card">
-              <span class="feat-ico" :class="f.tint"><AppIcon :name="f.icon" :size="18" /></span>
-              <div class="feat-title">{{ f.title }}</div>
-              <p class="feat-desc">{{ f.desc }}</p>
-            </div>
-          </div>
-
-          <div v-else-if="sectionBubble === 'how'" class="steps-col">
-            <div v-for="(s, i) in steps" :key="s.title" class="step-item">
-              <div class="step-num">{{ i + 1 }}</div>
-              <div class="step-body">
-                <div class="step-title">{{ s.title }}</div>
-                <p class="step-desc">{{ s.desc }}</p>
-              </div>
-            </div>
-          </div>
-
-          <div v-else class="faq-list">
-            <div v-for="(f, i) in faqs" :key="f.q" class="faq-item">
-              <button class="faq-q" type="button" @click="faqOpenIdx = faqOpenIdx === i ? -1 : i">
-                <span class="faq-mark">{{ faqOpenIdx === i ? '−' : '+' }}</span>
-                <span class="faq-q-text">{{ f.q }}</span>
-              </button>
-              <p v-if="faqOpenIdx === i" class="faq-a">{{ f.a }}</p>
-            </div>
-          </div>
-        </template>
-
-        <!-- 登录 / 注册表单 -->
-        <template v-else>
         <div class="form-stack">
           <Transition name="form-slide" mode="out-in">
             <form v-if="loginTab === 'login'" key="login" class="f-card" @submit.prevent="submitLogin">
@@ -614,7 +627,6 @@ onBeforeUnmount(() => {
             <button class="notfound-go" type="button" @click="goRegister">去注册 →</button>
           </template>
         </div>
-        </template>
       </div>
     </div>
   </div>
@@ -961,4 +973,138 @@ onBeforeUnmount(() => {
   background: #ff6b35; box-shadow: 0 0 6px #ff6b35;
 }
 .nv-label.is-primary.on { color: #ff6b35; border-color: rgba(255, 107, 53, 0.9); background: rgba(255, 107, 53, 0.25); box-shadow: 0 0 20px rgba(255, 107, 53, 0.3); }
+
+/* ===== 板块内容弹窗（显式白系配色，禁继承深色文字） ===== */
+.modal-mask {
+  position: fixed; inset: 0; z-index: 49; pointer-events: none;
+  background: rgba(0, 0, 0, 0.6); backdrop-filter: blur(4px);
+  animation: mask-in 0.25s ease;
+}
+@keyframes mask-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.content-modal {
+  position: relative; z-index: 50;
+  width: min(720px, 92vw); max-height: 80vh; overflow-y: auto; overscroll-behavior: contain;
+  box-sizing: border-box; padding: 40px 48px;
+  background: rgba(22, 22, 24, 0.96); backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px;
+  color: rgba(255, 255, 255, 0.85);
+  transform: translateY(24px) scale(0.96); opacity: 0;
+  transform-origin: top left;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
+}
+.content-modal.show { transform: translateY(0) scale(1); opacity: 1; }
+.content-modal::-webkit-scrollbar { width: 6px; }
+.content-modal::-webkit-scrollbar-thumb { background: rgba(255, 107, 53, 0.3); border-radius: 2px; }
+.content-modal::-webkit-scrollbar-thumb:hover { background: rgba(255, 107, 53, 0.5); }
+.content-modal::-webkit-scrollbar-track { background: transparent; }
+
+.modal-close {
+  position: absolute; top: 18px; right: 18px; width: 28px; height: 28px; border-radius: 50%;
+  border: none; background: rgba(255, 255, 255, 0.06); color: rgba(255, 255, 255, 0.7);
+  font-size: 16px; line-height: 1; display: flex; align-items: center; justify-content: center;
+  transition: all 0.3s ease;
+}
+.modal-close:hover { background: rgba(255, 107, 53, 0.2); color: #fff; transform: rotate(90deg); }
+
+.modal-title {
+  font-size: 28px; font-weight: 700; color: #fff; letter-spacing: 0.02em;
+  margin: 0 0 4px; line-height: 1.3;
+}
+.modal-title::after {
+  content: ''; display: block; width: 48px; height: 3px; margin-top: 12px;
+  background: linear-gradient(90deg, #ff6b35, rgba(255, 107, 53, 0));
+}
+.modal-guide {
+  font-size: 14px; color: rgba(255, 255, 255, 0.5); line-height: 1.7;
+  margin: 20px 0 24px; padding-left: 12px; border-left: 2px solid rgba(255, 107, 53, 0.4);
+}
+.content-modal p { color: rgba(255, 255, 255, 0.7); }
+
+/* 使用流程：序号徽章卡片 */
+.step-cards { margin-top: 8px; }
+.step-card {
+  background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px; padding: 24px; margin-bottom: 16px;
+  transition: all 0.3s ease;
+}
+.step-card:hover { border-color: rgba(255, 107, 53, 0.3); transform: translateX(4px); }
+.step-head { display: flex; align-items: center; gap: 16px; }
+.step-badge {
+  flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%;
+  background: rgba(255, 107, 53, 0.15); border: 1px solid rgba(255, 107, 53, 0.5);
+  color: #ff6b35; font-weight: 700; font-size: 15px;
+  display: flex; align-items: center; justify-content: center;
+}
+.step-name { font-size: 18px; color: #fff; font-weight: 600; }
+.step-desc { font-size: 14px; color: rgba(255, 255, 255, 0.6); line-height: 1.8; margin: 12px 0 0; padding-left: 48px; }
+.step-desc :deep(.arw) { color: #ff6b35; font-weight: 700; }
+
+/* 产品功能：两列网格卡片 */
+.feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 8px; }
+@media (max-width: 600px) {
+  .feat-grid { grid-template-columns: 1fr; }
+}
+.feat-card {
+  background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px; padding: 20px; transition: all 0.3s ease;
+}
+.feat-card:hover {
+  transform: translateY(-4px); border-color: rgba(255, 107, 53, 0.4);
+  box-shadow: 0 8px 24px rgba(255, 107, 53, 0.15);
+}
+.feat-ico { display: inline-flex; margin-bottom: 12px; color: #ff6b35; }
+.feat-ico svg { width: 24px; height: 24px; }
+.feat-name { font-size: 16px; color: #fff; font-weight: 600; margin-bottom: 8px; }
+.feat-desc { font-size: 13px; color: rgba(255, 255, 255, 0.55); line-height: 1.7; margin: 0; }
+.feat-desc :deep(.arw) { color: #ff6b35; font-weight: 700; }
+
+/* 常见问题：手风琴 */
+.faq-acc { margin-top: 8px; }
+.faq-item {
+  border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px;
+  margin-bottom: 12px; overflow: hidden;
+  transition: all 0.3s ease; background: rgba(255, 255, 255, 0.02);
+}
+.faq-item.open { border-color: rgba(255, 107, 53, 0.4); background: rgba(255, 107, 53, 0.05); }
+.faq-q {
+  width: 100%; text-align: left; padding: 18px 20px; background: transparent; border: none;
+  color: rgba(255, 255, 255, 0.9); font-size: 15px; font-weight: 500;
+  display: flex; justify-content: space-between; align-items: center; cursor: pointer;
+}
+.faq-plus { position: relative; width: 12px; height: 12px; flex-shrink: 0; }
+.faq-plus::before {
+  content: ''; position: absolute; left: 0; top: 50%; width: 12px; height: 1.5px;
+  background: #ff6b35; transform: translateY(-50%); transition: all 0.3s ease;
+}
+.faq-plus::after {
+  content: ''; position: absolute; left: 50%; top: 0; width: 1.5px; height: 12px;
+  background: #ff6b35; transform: translateX(-50%); transition: all 0.3s ease;
+}
+.faq-item.open .faq-plus::after { transform: translateX(-50%) rotate(90deg); opacity: 0; }
+.faq-a {
+  max-height: 0; overflow: hidden;
+  transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.faq-item.open .faq-a { max-height: 300px; }
+.faq-a p {
+  margin: 0 20px 18px; padding: 12px 16px;
+  border-left: 2px solid rgba(255, 107, 53, 0.3);
+  background: rgba(255, 255, 255, 0.02); border-radius: 0 8px 8px 0;
+  font-size: 14px; color: rgba(255, 255, 255, 0.6); line-height: 1.8;
+}
+
+/* 内容项 stagger 入场 */
+.content-modal.show .feat-card,
+.content-modal.show .step-card,
+.content-modal.show .faq-item {
+  animation: modal-item-in 0.4s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+  animation-delay: calc(var(--i) * 0.05s);
+}
+@keyframes modal-item-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
+}
 </style>

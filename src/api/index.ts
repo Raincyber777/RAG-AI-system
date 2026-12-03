@@ -399,7 +399,7 @@ export interface ApiTip {
 }
 
 export const faqApi = {
-  list: (scope: 'user' | 'admin') => listAll<ApiFaq>('/faqs/', { scope }),
+  list: (scope: 'user' | 'admin' | 'home') => listAll<ApiFaq>('/faqs/', { scope }),
 }
 
 export const tipsApi = {
