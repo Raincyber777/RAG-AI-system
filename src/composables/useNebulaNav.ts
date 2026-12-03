@@ -36,28 +36,22 @@ const INTRO_MS = 1500
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 
-/** 光环贴图：外层柔和发光 + 内层细主环（高分辨率 Canvas，根治 RingGeometry 推近模糊） */
-function makeRingTexture(colorHex: string, size = 256): THREE.CanvasTexture {
+/** 光晕贴图：径向渐变（中心 0.35 → 0.4 处 0.12 → 边缘 0） */
+function createGlowTexture(colorHex: string, size = 256): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = c.height = size
   const g = c.getContext('2d')!
   const col = new THREE.Color(colorHex)
   const rgba = (a: number) => `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${a})`
-  const grad = g.createRadialGradient(size / 2, size / 2, size * 0.26, size / 2, size / 2, size * 0.5)
-  grad.addColorStop(0, rgba(0))
-  grad.addColorStop(0.5, rgba(0.35))
+  const grad = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
+  grad.addColorStop(0, rgba(0.35))
+  grad.addColorStop(0.4, rgba(0.12))
   grad.addColorStop(1, rgba(0))
   g.fillStyle = grad
   g.fillRect(0, 0, size, size)
-  g.strokeStyle = rgba(0.9)
-  g.lineWidth = size * 0.02
-  g.beginPath()
-  g.arc(size / 2, size / 2, size * 0.35, 0, Math.PI * 2)
-  g.stroke()
   const tex = new THREE.CanvasTexture(c)
   tex.minFilter = THREE.LinearFilter
   tex.magFilter = THREE.LinearFilter
-  tex.anisotropy = 16
   tex.needsUpdate = true
   return tex
 }
@@ -83,7 +77,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const isMobile = window.innerWidth < 900 || window.matchMedia('(pointer: coarse)').matches
   const reduced = () => opts.reducedMotion?.() ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.setSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight)
   renderer.setClearColor(BG, 1)
@@ -178,7 +172,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       targetPositions[idx * 3] = n.pos[0]
       targetPositions[idx * 3 + 1] = n.pos[1]
       targetPositions[idx * 3 + 2] = n.pos[2]
-      size[idx] = n.name === 'login' ? 14 : 8
+      size[idx] = n.name === 'login' ? 7 : 4
       off[idx] = Math.random() * Math.PI * 2
       col[idx * 3] = nodeColor.r
       col[idx * 3 + 1] = nodeColor.g
@@ -207,16 +201,21 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const stars = new THREE.Points(starGeo, starMat)
   nebulaGroup.add(stars)
 
-  /* ---------- 功能节点 rig（光圈/标签/点击区，随 nebulaGroup 旋转） ---------- */
+  /* ---------- 功能节点 rig（球体+细环+光晕+标签+点击区，随 nebulaGroup 旋转） ---------- */
   interface NodeRig {
     def: NebulaNode
     group: THREE.Group
     hit: THREE.Mesh
     labelEl: HTMLElement
+    labelPath: SVGPathElement | null
+    labelDot: SVGCircleElement | null
     hitRadius: number
-    ring: THREE.Sprite
+    ring: THREE.Mesh
     baseRingOp: number
     ringShrink: number
+    glow: THREE.Sprite
+    glowBase: number
+    glowShrink: number
     pointIndex: number
     disp: { x: number; y: number; init: boolean }
   }
@@ -228,25 +227,44 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const rigs: NodeRig[] = []
   for (const [k, def] of nodes.entries()) {
     const isPrimary = def.name === 'login'
+    const coreR = isPrimary ? 2.2 : 1.1
     const group = new THREE.Group()
     group.position.set(def.pos[0], def.pos[1], def.pos[2])
 
-    const ringColor = isPrimary ? '#FF6B35' : '#FFFFFF'
-    const baseRingOp = isPrimary ? 0.7 : 0.35
-    const ringTex = makeRingTexture(ringColor, isPrimary ? 512 : 256)
-    ringTex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy())
-    const ring = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: ringTex,
-        color: 0xffffff,
+    // 球体（实心）
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(coreR, 24, 24),
+      new THREE.MeshBasicMaterial({ color: isPrimary ? 0xff6b35 : 0xe8e8e8 }),
+    )
+    group.add(core)
+
+    // 细环（锐利）
+    const ring = new THREE.Mesh(
+      isPrimary ? new THREE.RingGeometry(5.7, 5.9, 128) : new THREE.RingGeometry(3.9, 4.05, 128),
+      new THREE.MeshBasicMaterial({
+        color: isPrimary ? 0xff6b35 : 0xffffff,
         transparent: true,
-        opacity: baseRingOp,
+        opacity: isPrimary ? 0.75 : 0.45,
+        side: THREE.DoubleSide,
         depthWrite: false,
       }),
     )
-    const ringScale = isPrimary ? 14 : 9.5
-    ring.scale.set(ringScale, ringScale, 1)
     group.add(ring)
+
+    // 光晕（柔和外扩，叠加混合）
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: createGlowTexture(isPrimary ? '#FF6B35' : '#E8E8E8', 256),
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    )
+    const glowScale = isPrimary ? 16 : 10
+    glow.scale.set(glowScale, glowScale, 1)
+    group.add(glow)
 
     const hitRadius = isMobile ? 7 : isPrimary ? 7 : 4.5
     const hit = new THREE.Mesh(new THREE.SphereGeometry(hitRadius, 12, 12), new THREE.MeshBasicMaterial({ visible: false }))
@@ -271,10 +289,15 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       group,
       hit,
       labelEl,
+      labelPath: null,
+      labelDot: null,
       hitRadius,
       ring,
-      baseRingOp,
+      baseRingOp: isPrimary ? 0.75 : 0.45,
       ringShrink: 1,
+      glow,
+      glowBase: glowScale,
+      glowShrink: 1,
       pointIndex: decorCount + k,
       disp: { x: 0, y: 0, init: false },
     })
@@ -668,22 +691,31 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const target = rig === hovered ? 1.12 : 1
       const s = rig.group.scale.x + (target - rig.group.scale.x) * 0.15
       rig.group.scale.setScalar(s)
-      const spd = rig.def.name === 'login' ? 2.5 : 1.5
-      const amp = rig.def.name === 'login' ? 0.18 : 0.08
+      const isLogin = rig.def.name === 'login'
+      const spd = isLogin ? 2.5 : 1.5
+      const amp = isLogin ? 0.15 : 0.08
       // 飞行/聚焦时光环收缩降透明，避免相机推近后屏幕上过度放大
       let shrink = 1
-      let opMul = 1
+      let glowMul = 1
+      let ringOpMul = 1
+      let glowOpMul = 1
       if (flight) {
-        shrink = 1 - 0.6 * flightP
-        opMul = 1 - 0.43 * flightP
+        shrink = 1 - flightP * 0.5
+        glowMul = 1 - flightP * 0.4
+        ringOpMul = 1 - flightP * 0.43
+        glowOpMul = 1 - flightP * 0.43
       } else if (mode === 'focused' && focused === rig) {
-        shrink = 0.4
-        opMul = 0.57
+        shrink = 0.5
+        glowMul = 0.6
+        ringOpMul = 0.57
       }
       rig.ringShrink += (shrink - rig.ringShrink) * 0.1
+      rig.glowShrink += (glowMul - rig.glowShrink) * 0.1
       const pulse = 1 + Math.sin(frozen * spd) * amp
-      rig.ring.scale.setScalar(rig.ringShrink * pulse)
-      ;(rig.ring.material as THREE.SpriteMaterial).opacity = rig.baseRingOp * opMul
+      rig.ring.scale.setScalar(rig.ringShrink * pulse * (flight ? 1 - flightP * 0.5 : 1))
+      ;(rig.ring.material as THREE.MeshBasicMaterial).opacity = rig.baseRingOp * ringOpMul
+      rig.glow.scale.setScalar(rig.glowBase * rig.glowShrink)
+      ;(rig.glow.material as THREE.SpriteMaterial).opacity = (0.6 + Math.sin(frozen * spd) * 0.2) * glowOpMul
     }
 
     composer.render()
