@@ -13,7 +13,7 @@ import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav } from '@/composables/useNebulaNav'
 import { login as authLogin, register as authRegister } from '@/store/auth'
-import { authApi, type CodeChannel } from '@/api'
+import { authApi, faqApi, type CodeChannel } from '@/api'
 import { ApiError } from '@/api/http'
 import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
 
@@ -79,6 +79,44 @@ function showPolicy(key: PolicyDoc['key']) {
 
 const isAuthed = () => !!localStorage.getItem('zy_token') || !!localStorage.getItem('zy_guest')
 
+/* ---------- 板块内容（100% 复刻原版首页） ---------- */
+const sectionBubble = ref<'product' | 'how' | 'faq' | null>(null)
+
+const features = [
+  { icon: 'upload', tint: 'fi-lavender', title: '多模态材料上传', desc: '录音、板书照片、课堂视频、讲义文档统一拖进上传区，支持格式自动识别' },
+  { icon: 'layers', tint: 'fi-sky', title: 'Agent 可视化流水线', desc: '抽帧、转写、图片理解、融合生成、向量入库，每一步进度实时可见' },
+  { icon: 'link', tint: 'fi-mint', title: '全程可溯源', desc: '每个结论都带录音时间戳或图片页码，点开即可核对录音与板书原文' },
+  { icon: 'edit', tint: 'fi-peach', title: '追问与练习', desc: '基于纪要多轮追问、自动出题练习，错题自动进入错题本按章节重练' },
+]
+
+const steps = [
+  { title: '上传课堂材料', desc: '把课堂录音、板书照片或短视频拖进工作台，选好所属课程与课堂主题' },
+  { title: 'Agent 自动处理', desc: '提取音频 → 抽取关键帧 → 图片理解 → 语音转写 → 融合生成 → 向量入库，全程可视化' },
+  { title: '纪要 · 追问 · 练习', desc: '流式生成结构化课堂纪要并随时导出；继续追问，或一键生成练习题巩固' },
+]
+
+const DEFAULT_FAQS: { q: string; a: string }[] = [
+  {
+    q: '纪要里的「录音 03:24」是怎么来的？',
+    a: '语音转写模型会为每句话打上时间戳，纪要生成时把结论与其出处对齐，因此每个知识点都能定位到录音的精确时间点，点开角标即可核对原文。',
+  },
+  {
+    q: '视频太大，浏览器会卡吗？',
+    a: '视频在浏览器端抽帧，只把关键帧和音轨送往后端，传输量远小于原视频。建议单个视频不超过 20 分钟；过长可先剪辑或只上传录音。',
+  },
+  {
+    q: '我的课堂数据安全吗？',
+    a: '录音、图片与纪要仅存储在你的课堂知识库中，不会参与任何模型训练；只有你本人能看到自己的课堂内容，可随时删除。',
+  },
+]
+const faqs = ref(DEFAULT_FAQS.map((f) => ({ ...f })))
+const faqOpenIdx = ref(-1)
+const sectionMeta: Record<string, { title: string; sub: string }> = {
+  product: { title: '一个工作台，装下整堂课', sub: '从材料上传到练习巩固，学习闭环的每一步都在这里' },
+  how: { title: '三步，把课堂变成知识库', sub: 'Agent 按材料类型自动编排处理步骤，你只需要上传' },
+  faq: { title: '常见问题', sub: '关于课堂纪要与数据安全的三个高频问题' },
+}
+
 function syncQuery(node: NebulaNode | null) {
   const q = { ...route.query }
   if (node) q.node = node.name
@@ -86,12 +124,12 @@ function syncQuery(node: NebulaNode | null) {
   router.replace({ query: q })
 }
 
-/* ---------- 登录气泡：视口自适应四向定位 ---------- */
+/* ---------- 气泡：视口自适应四向定位（登录/板块通用） ---------- */
 const MARGIN = 24
 const GAP = 40
 
-function positionBubble() {
-  const node = NAV_NODES.find((n) => n.name === 'login')
+function positionBubble(nodeName: string) {
+  const node = NAV_NODES.find((n) => n.name === nodeName)
   if (!node) return
   const pt = nav?.projectNode(node)
   const vw = window.innerWidth
@@ -120,14 +158,34 @@ function positionBubble() {
   bubblePos.top = `${Math.round(y)}px`
 }
 
-function onViewportResize() {
-  if (bubbleOpen.value && !isMobileRef.value) positionBubble()
+function activeBubbleName() {
+  return active.value?.name ?? 'login'
 }
 
-// 登录/注册高度不同：切换且气泡开着时重新定位
+function onViewportResize() {
+  if (bubbleOpen.value && !isMobileRef.value) positionBubble(activeBubbleName())
+}
+
+// 表单切换 / 板块气泡开合高度不同：重新定位
 watch(loginTab, () => {
-  if (bubbleOpen.value && !isMobileRef.value) nextTick(positionBubble)
+  if (bubbleOpen.value && !isMobileRef.value) nextTick(() => positionBubble(activeBubbleName()))
 })
+watch(faqOpenIdx, () => {
+  if (bubbleOpen.value && !isMobileRef.value) nextTick(() => positionBubble(activeBubbleName()))
+})
+
+function openBubbleFor(name: string) {
+  positionBubble(name)
+  bubbleOpen.value = true
+  // 等真实尺寸渲染完再做一次精确定位
+  nextTick(() => {
+    positionBubble(name)
+    requestAnimationFrame(() => {
+      bubbleShown.value = true
+    })
+  })
+  nav?.setUiLocked(true)
+}
 
 /* ---------- 标题悬停（JS 驱动：hero-title 为 PE none，:hover 不生效） ---------- */
 const heroHovered = ref(false)
@@ -141,21 +199,13 @@ function onGlobalPointerMove(e: PointerEvent) {
 }
 
 function openBubble() {
-  positionBubble()
-  bubbleOpen.value = true
-  // 等真实尺寸渲染完再做一次精确定位
-  nextTick(() => {
-    positionBubble()
-    requestAnimationFrame(() => {
-      bubbleShown.value = true
-    })
-  })
-  nav?.setUiLocked(true)
+  openBubbleFor('login')
 }
 
 function closeBubble(flyBack = true) {
   bubbleShown.value = false
   bubbleOpen.value = false
+  sectionBubble.value = null
   active.value = null
   flying.value = false
   nav?.setUiLocked(false)
@@ -288,8 +338,7 @@ async function submitRegister() {
     })
     showToast('注册成功，已自动登录')
     closeBubble(false)
-    const dashboard = NAV_NODES.find((n) => n.name === 'dashboard')
-    if (dashboard) nav?.focusNode(dashboard, false, 1200)
+    window.setTimeout(() => router.replace('/studio'), 400)
   } catch (e) {
     authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
   } finally {
@@ -334,12 +383,20 @@ onMounted(() => {
     onArrive: (n) => {
       active.value = n
       syncQuery(n)
-      if (n.name === 'login') openBubble()
+      if (n.name === 'login') {
+        openBubble()
+      } else {
+        // 板块节点（产品功能/使用流程/常见问题）：未登录即可查看内容气泡
+        sectionBubble.value = n.name as 'product' | 'how' | 'faq'
+        faqOpenIdx.value = -1
+        openBubbleFor(n.name)
+      }
     },
     onLeave: () => {
       active.value = null
       bubbleOpen.value = false
       bubbleShown.value = false
+      sectionBubble.value = null
       syncQuery(null)
     },
     onBlocked: (n) => {
@@ -378,16 +435,6 @@ onBeforeUnmount(() => {
       <button class="hero-cta hero-anim a3" type="button" @click="startLogin">开 始 使 用</button>
     </div>
 
-    <Transition name="nv-fade">
-      <section v-if="active && active.name !== 'login'" class="nv-panel">
-        <p class="nv-panel-tag">已抵达节点</p>
-        <h2 class="nv-panel-title">{{ active.label }}</h2>
-        <p class="nv-panel-route">{{ active.route }}<span v-if="active.auth"> · 需登录</span></p>
-        <p class="nv-panel-desc">占位内容：飞行抵达后 DOM 叠加层淡入。后续在此渲染真实业务页面组件。</p>
-        <button class="nv-back" type="button" @click="nav?.goOverview()">返回总览</button>
-      </section>
-    </Transition>
-
     <PolicyModal v-if="policyDoc" :doc="policyDoc" @close="policyDoc = null" />
 
     <Transition name="nv-fade">
@@ -406,6 +453,43 @@ onBeforeUnmount(() => {
         :class="{ show: bubbleShown, mobile: isMobileRef }"
       >
         <button class="bubble-close" type="button" @click="closeBubble()">×</button>
+
+        <!-- 板块内容气泡：产品功能 / 使用流程 / 常见问题（未登录可看） -->
+        <template v-if="sectionBubble">
+          <h3 class="f-title">{{ sectionMeta[sectionBubble]?.title }}</h3>
+          <p class="bubble-sub">{{ sectionMeta[sectionBubble]?.sub }}</p>
+
+          <div v-if="sectionBubble === 'product'" class="feat-grid">
+            <div v-for="f in features" :key="f.title" class="feat-card">
+              <span class="feat-ico" :class="f.tint"><AppIcon :name="f.icon" :size="18" /></span>
+              <div class="feat-title">{{ f.title }}</div>
+              <p class="feat-desc">{{ f.desc }}</p>
+            </div>
+          </div>
+
+          <div v-else-if="sectionBubble === 'how'" class="steps-col">
+            <div v-for="(s, i) in steps" :key="s.title" class="step-item">
+              <div class="step-num">{{ i + 1 }}</div>
+              <div class="step-body">
+                <div class="step-title">{{ s.title }}</div>
+                <p class="step-desc">{{ s.desc }}</p>
+              </div>
+            </div>
+          </div>
+
+          <div v-else class="faq-list">
+            <div v-for="(f, i) in faqs" :key="f.q" class="faq-item">
+              <button class="faq-q" type="button" @click="faqOpenIdx = faqOpenIdx === i ? -1 : i">
+                <span class="faq-mark">{{ faqOpenIdx === i ? '−' : '+' }}</span>
+                <span class="faq-q-text">{{ f.q }}</span>
+              </button>
+              <p v-if="faqOpenIdx === i" class="faq-a">{{ f.a }}</p>
+            </div>
+          </div>
+        </template>
+
+        <!-- 登录 / 注册表单 -->
+        <template v-else>
         <div class="form-stack">
           <Transition name="form-slide" mode="out-in">
             <form v-if="loginTab === 'login'" key="login" class="f-card" @submit.prevent="submitLogin">
@@ -510,24 +594,27 @@ onBeforeUnmount(() => {
               </button>
             </form>
           </Transition>
-          <div v-if="forgotOpen" class="forgot-panel">
-            <h3 class="f-title">找回密码</h3>
-            <p class="forgot-text">
-              为保障账号安全，当前版本暂不支持自助找回密码。请联系班级管理员，在管理端为您重置密码后使用新密码登录。
-            </p>
-            <button class="nv-submit" type="button" @click="forgotOpen = false">返回登录</button>
-          </div>
-          <div v-if="notFoundOpen" class="forgot-panel">
-            <h3 class="f-title notfound-title">此账号未注册</h3>
-            <p class="forgot-text">该邮箱还未创建账号，先去注册一个吧～</p>
-            <button class="notfound-go" type="button" @click="goRegister">去注册 →</button>
-          </div>
         </div>
         <div class="tab-switch">
           <span :class="{ on: loginTab === 'login' }" @click="switchTab('login')">登录</span>
           <i>/</i>
           <span :class="{ on: loginTab === 'register' }" @click="switchTab('register')">注册</span>
         </div>
+        <div v-if="forgotOpen || notFoundOpen" class="forgot-panel">
+          <template v-if="forgotOpen">
+            <h3 class="f-title">找回密码</h3>
+            <p class="forgot-text">
+              为保障账号安全，当前版本暂不支持自助找回密码。请联系班级管理员，在管理端为您重置密码后使用新密码登录。
+            </p>
+            <button class="nv-submit" type="button" @click="forgotOpen = false">返回登录</button>
+          </template>
+          <template v-else>
+            <h3 class="f-title notfound-title">此账号未注册</h3>
+            <p class="forgot-text">该邮箱还未创建账号，先去注册一个吧～</p>
+            <button class="notfound-go" type="button" @click="goRegister">去注册 →</button>
+          </template>
+        </div>
+        </template>
       </div>
     </div>
   </div>
