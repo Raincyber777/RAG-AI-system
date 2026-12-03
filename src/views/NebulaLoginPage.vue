@@ -34,6 +34,7 @@ const loginType = ref<LoginType>('email')
 const showLoginPwd = ref(false)
 const showRegPwd = ref(false)
 const forgotOpen = ref(false)
+const notFoundOpen = ref(false)
 const loginAccount = ref('')
 const loginPwd = ref('')
 const regName = ref('')
@@ -203,7 +204,14 @@ async function submitLogin() {
     }
     window.setTimeout(() => router.replace('/studio'), 400)
   } catch (e) {
-    authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
+    const msg = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
+    // 未注册账号：弹提示窗引导去注册（后端 400 detail 含「尚未注册」关键字兜底）
+    if (msg.includes('尚未注册') || msg.includes('未注册')) {
+      authError.value = ''
+      notFoundOpen.value = true
+      return
+    }
+    authError.value = msg
   } finally {
     authLoading.value = false
   }
@@ -293,6 +301,12 @@ function switchTab(t: 'login' | 'register') {
   loginTab.value = t
   authError.value = ''
   forgotOpen.value = false
+}
+
+/** 未注册弹窗 → 去注册：关闭弹窗并切到注册表单 */
+function goRegister() {
+  notFoundOpen.value = false
+  switchTab('register')
 }
 
 function switchLoginType(t: LoginType) {
@@ -503,6 +517,11 @@ onBeforeUnmount(() => {
             </p>
             <button class="nv-submit" type="button" @click="forgotOpen = false">返回登录</button>
           </div>
+          <div v-if="notFoundOpen" class="forgot-panel">
+            <h3 class="f-title notfound-title">此账号未注册</h3>
+            <p class="forgot-text">该邮箱还未创建账号，先去注册一个吧～</p>
+            <button class="notfound-go" type="button" @click="goRegister">去注册 →</button>
+          </div>
         </div>
         <div class="tab-switch">
           <span :class="{ on: loginTab === 'login' }" @click="switchTab('login')">登录</span>
@@ -538,6 +557,18 @@ onBeforeUnmount(() => {
   font-style: normal;
   font-display: swap;
 }
+
+/* 页面级 Toast（挂 body，需全局样式） */
+.nv-toast {
+  position: fixed; top: 32px; left: 50%; transform: translate(-50%, -20px);
+  background: rgba(28, 28, 30, 0.95); backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 107, 53, 0.5); border-radius: 8px;
+  padding: 12px 24px; color: #ededed; font-size: 13.5px; z-index: 10000;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+.nv-toast.in { opacity: 1; transform: translate(-50%, 0); }
+.nv-toast.error { border-color: rgba(255, 80, 80, 0.5); }
 </style>
 
 <style scoped>
@@ -729,6 +760,13 @@ onBeforeUnmount(() => {
 }
 .nv-submit:hover:not(:disabled) { background: #ff7d4d; }
 .nv-submit:disabled { opacity: 0.6; }
+.notfound-title { color: #ff6b35; }
+.notfound-go {
+  border: none; background: transparent; padding: 2px 4px;
+  color: var(--brand-orange, #ff6b35); font-size: 15px; font-weight: 700;
+  text-align: left; transition: opacity 0.15s ease;
+}
+.notfound-go:hover { opacity: 0.75; }
 .tab-switch { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; font-size: 14px; color: rgba(232, 232, 232, 0.4); }
 .tab-switch span { padding: 2px 6px; transition: color 0.2s ease; }
 .tab-switch span.on { color: #ff6b35; font-weight: 700; }
@@ -777,6 +815,7 @@ onBeforeUnmount(() => {
   background: rgba(28, 28, 30, 0.96); border-radius: 12px;
   display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 8px 4px;
 }
+.forgot-panel .nv-submit { margin-top: 6px; }
 .forgot-text { font-size: 14px; line-height: 2; color: rgba(232, 232, 232, 0.7); margin: 0; }
 
 @media (max-width: 899px) {
