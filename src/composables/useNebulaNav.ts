@@ -36,6 +36,32 @@ const INTRO_MS = 1500
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 
+/** 光环贴图：外层柔和发光 + 内层细主环（高分辨率 Canvas，根治 RingGeometry 推近模糊） */
+function makeRingTexture(colorHex: string, size = 256): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  const col = new THREE.Color(colorHex)
+  const rgba = (a: number) => `rgba(${Math.round(col.r * 255)},${Math.round(col.g * 255)},${Math.round(col.b * 255)},${a})`
+  const grad = g.createRadialGradient(size / 2, size / 2, size * 0.26, size / 2, size / 2, size * 0.5)
+  grad.addColorStop(0, rgba(0))
+  grad.addColorStop(0.5, rgba(0.35))
+  grad.addColorStop(1, rgba(0))
+  g.fillStyle = grad
+  g.fillRect(0, 0, size, size)
+  g.strokeStyle = rgba(0.9)
+  g.lineWidth = size * 0.02
+  g.beginPath()
+  g.arc(size / 2, size / 2, size * 0.35, 0, Math.PI * 2)
+  g.stroke()
+  const tex = new THREE.CanvasTexture(c)
+  tex.minFilter = THREE.LinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.anisotropy = 16
+  tex.needsUpdate = true
+  return tex
+}
+
 function makeGlowTexture(): THREE.Texture {
   const c = document.createElement('canvas')
   c.width = c.height = 64
@@ -57,7 +83,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const isMobile = window.innerWidth < 900 || window.matchMedia('(pointer: coarse)').matches
   const reduced = () => opts.reducedMotion?.() ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.setSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight)
   renderer.setClearColor(BG, 1)
@@ -187,10 +213,10 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     group: THREE.Group
     hit: THREE.Mesh
     labelEl: HTMLElement
-    labelPath: SVGPathElement | null
-    labelDot: SVGCircleElement | null
     hitRadius: number
-    ring: THREE.Mesh
+    ring: THREE.Sprite
+    baseRingOp: number
+    ringShrink: number
     pointIndex: number
     disp: { x: number; y: number; init: boolean }
   }
@@ -205,16 +231,21 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     const group = new THREE.Group()
     group.position.set(def.pos[0], def.pos[1], def.pos[2])
 
-    const ring = new THREE.Mesh(
-      isPrimary ? new THREE.RingGeometry(5.6, 6.2, 32) : new THREE.RingGeometry(3.8, 4.2, 32),
-      new THREE.MeshBasicMaterial({
-        color: isPrimary ? COL_NODE : 0xffffff,
+    const ringColor = isPrimary ? '#FF6B35' : '#FFFFFF'
+    const baseRingOp = isPrimary ? 0.7 : 0.35
+    const ringTex = makeRingTexture(ringColor, isPrimary ? 512 : 256)
+    ringTex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy())
+    const ring = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: ringTex,
+        color: 0xffffff,
         transparent: true,
-        opacity: isPrimary ? 0.7 : 0.35,
-        side: THREE.DoubleSide,
-        depthWrite: true,
+        opacity: baseRingOp,
+        depthWrite: false,
       }),
     )
+    const ringScale = isPrimary ? 14 : 9.5
+    ring.scale.set(ringScale, ringScale, 1)
     group.add(ring)
 
     const hitRadius = isMobile ? 7 : isPrimary ? 7 : 4.5
@@ -224,17 +255,10 @@ export function useNebulaNav(opts: NebulaNavOptions) {
 
     const labelEl = document.createElement('div')
     labelEl.className = isPrimary ? 'nv-label is-primary' : 'nv-label'
-    labelEl.innerHTML =
-      '<span class="label-text"></span><svg class="label-line" width="40" height="50" aria-hidden="true"><path fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1"/><circle r="2.5" fill="rgba(255,255,255,0.6)"/></svg>'
-    ;(labelEl.querySelector('.label-text') as HTMLElement).textContent = def.label
-    const labelPath = labelEl.querySelector('path')
-    const labelDot = labelEl.querySelector('circle')
-    if (isPrimary && labelPath && labelDot) {
-      labelPath.setAttribute('stroke', 'rgba(255,107,53,0.7)')
-      labelPath.setAttribute('stroke-width', '1.5')
-      labelDot.setAttribute('fill', '#FF6B35')
-      labelDot.style.filter = 'drop-shadow(0 0 4px #FF6B35)'
-    }
+    const labelSpan = document.createElement('span')
+    labelSpan.className = 'label-text'
+    labelSpan.textContent = def.label
+    labelEl.appendChild(labelSpan)
     labelLayer.appendChild(labelEl)
     labelEl.addEventListener('click', (e) => {
       e.stopPropagation()
@@ -247,10 +271,10 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       group,
       hit,
       labelEl,
-      labelPath,
-      labelDot,
       hitRadius,
       ring,
+      baseRingOp,
+      ringShrink: 1,
       pointIndex: decorCount + k,
       disp: { x: 0, y: 0, init: false },
     })
@@ -553,14 +577,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const cy = Math.round(Math.min(Math.max(rig.disp.y, pad), hh - pad))
       rig.labelEl.style.setProperty('--x', `${cx}px`)
       rig.labelEl.style.setProperty('--y', `${cy}px`)
-      // 折线方向：节点在左半屏则折线右拐（朝画面中心），反之左拐
-      if (rig.labelPath && rig.labelDot) {
-        const bendRight = tX < hw / 2
-        const d = bendRight ? 'M20 0 L20 30 L36 30' : 'M20 0 L20 30 L4 30'
-        if (rig.labelPath.getAttribute('d') !== d) rig.labelPath.setAttribute('d', d)
-        const dotCx = bendRight ? '36' : '4'
-        if (rig.labelDot.getAttribute('cx') !== dotCx) rig.labelDot.setAttribute('cx', dotCx)
-      }
       const nx = tX / hw
       const ny = tY / hh
       const inside = nx > 0.3 && nx < 0.7 && ny > 0.25 && ny < 0.7
@@ -573,6 +589,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const loop = () => {
     raf = requestAnimationFrame(loop)
     frame++
+    let flightP = 0
     const t = clock.getElapsedTime()
 
     if (!introDone) {
@@ -601,6 +618,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
 
     if (flight) {
       const p = Math.min((performance.now() - flight.t0) / flight.dur, 1)
+      flightP = p
       const e = easeOutExpo(p)
       camera.position.lerpVectors(flight.from, flight.to, e)
       lookCur.lerpVectors(flight.fromLook, flight.toLook, e)
@@ -652,7 +670,20 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.group.scale.setScalar(s)
       const spd = rig.def.name === 'login' ? 2.5 : 1.5
       const amp = rig.def.name === 'login' ? 0.18 : 0.08
-      rig.ring.scale.setScalar(1 + Math.sin(frozen * spd) * amp)
+      // 飞行/聚焦时光环收缩降透明，避免相机推近后屏幕上过度放大
+      let shrink = 1
+      let opMul = 1
+      if (flight) {
+        shrink = 1 - 0.6 * flightP
+        opMul = 1 - 0.43 * flightP
+      } else if (mode === 'focused' && focused === rig) {
+        shrink = 0.4
+        opMul = 0.57
+      }
+      rig.ringShrink += (shrink - rig.ringShrink) * 0.1
+      const pulse = 1 + Math.sin(frozen * spd) * amp
+      rig.ring.scale.setScalar(rig.ringShrink * pulse)
+      ;(rig.ring.material as THREE.SpriteMaterial).opacity = rig.baseRingOp * opMul
     }
 
     composer.render()

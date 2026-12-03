@@ -441,10 +441,7 @@ onBeforeUnmount(() => {
               <button class="nv-submit" type="submit" :disabled="authLoading || !loginVerified">
                 {{ authLoading ? '登录中…' : loginVerified ? '登 录' : '请输入图形验证码' }}
               </button>
-              <p class="assist-row">
-                <span>还没有账号？</span>
-                <button class="assist-link" type="button" @click="switchTab('register')">去注册</button>
-                <i class="assist-sep">|</i>
+              <p class="forgot-row">
                 <button class="assist-link" type="button" @click="forgotOpen = true">忘记密码？</button>
               </p>
             </form>
@@ -725,6 +722,7 @@ onBeforeUnmount(() => {
 .agree-line input { margin-top: 2px; accent-color: #ff6b35; }
 .agree-line a { color: #ff6b35; }
 .nv-form-err { font-size: 12.5px; color: #ff6b6b; margin: -6px 0; }
+.forgot-row { text-align: right; margin: -8px 0 0; }
 .nv-submit {
   border: none; border-radius: 10px; padding: 14px; font-size: 15.5px; font-weight: 700; color: #0a0a0b;
   background: #ff6b35; letter-spacing: 0.2em; transition: all 0.18s ease; margin-top: 2px;
@@ -771,13 +769,9 @@ onBeforeUnmount(() => {
   display: flex; padding: 3px; transition: color 0.15s ease;
 }
 .eye:hover { color: #fff; }
-.assist-row {
-  display: flex; justify-content: center; align-items: center; gap: 6px;
-  font-size: 12.5px; color: rgba(232, 232, 232, 0.45); margin: -4px 0 0;
-}
 .assist-link { border: none; background: transparent; color: rgba(232, 232, 232, 0.6); font-size: 12.5px; padding: 2px 4px; transition: color 0.15s ease; }
 .assist-link:hover { color: #ff6b35; }
-.assist-sep { font-style: normal; opacity: 0.35; }
+.forgot-row { text-align: right; margin: -8px 0 0; }
 .forgot-panel {
   position: absolute; inset: 0; z-index: 3;
   background: rgba(28, 28, 30, 0.96); border-radius: 12px;
@@ -802,18 +796,26 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 4px; padding: 8px 20px;
   backdrop-filter: blur(8px);
-  transform: translate3d(var(--x, -9999px), var(--y, -9999px), 0) translate(-50%, -100%);
+  transform: translate3d(var(--x, -9999px), var(--y, -9999px), 0) translate(-50%, -220%);
   will-change: transform;
   backface-visibility: hidden;
   transform-style: preserve-3d;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.3s ease;
   pointer-events: auto; user-select: none;
 }
-/* SVG 折线连接线：标签底部向下再拐向画面中心，末端锚点圆点 */
-.nv-label .label-line {
-  position: absolute; left: 50%; top: 100%;
+/* 竖线连接线：标签底部向下指向光环 */
+.nv-label::after {
+  content: ''; position: absolute; left: 50%; top: 100%;
+  width: 1px; height: 28px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.1));
   transform: translateX(-50%);
-  overflow: visible;
+}
+/* 连接线末端锚点圆点 */
+.nv-label::before {
+  content: ''; position: absolute; left: 50%; top: calc(100% + 26px);
+  width: 3px; height: 3px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  transform: translateX(-50%);
 }
 .nv-label .label-text { letter-spacing: inherit; }
 .nv-label.on {
@@ -821,13 +823,16 @@ onBeforeUnmount(() => {
   color: #fff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
 }
 .nv-label.is-primary {
-  background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.5);
-  color: #fff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
-}
-.nv-label.is-primary {
   font-size: 17px; padding: 12px 28px; letter-spacing: 0.1em;
   background: rgba(255, 107, 53, 0.15); border: 1px solid rgba(255, 107, 53, 0.6);
   color: #ff6b35; box-shadow: 0 0 20px rgba(255, 107, 53, 0.3);
+}
+.nv-label.is-primary::after {
+  width: 1.5px;
+  background: linear-gradient(to bottom, rgba(255, 107, 53, 0.7), rgba(255, 107, 53, 0.2));
+}
+.nv-label.is-primary::before {
+  background: #ff6b35; box-shadow: 0 0 6px #ff6b35;
 }
 .nv-label.is-primary.on { color: #ff6b35; border-color: rgba(255, 107, 53, 0.9); background: rgba(255, 107, 53, 0.25); box-shadow: 0 0 20px rgba(255, 107, 53, 0.3); }
 </style>

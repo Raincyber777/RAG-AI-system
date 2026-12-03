@@ -26,8 +26,12 @@
   pointer-events: none !important;
   z-index: 999999;
   filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
-  transition: filter 0.2s ease;
+  transition: filter 0.2s ease, opacity 0.15s ease, visibility 0.15s ease;
   will-change: transform;
+}
+.nv-cursor.is-hidden {
+  opacity: 0;
+  visibility: hidden;
 }
 .nv-cursor svg {
   display: block;
