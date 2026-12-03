@@ -187,6 +187,8 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     group: THREE.Group
     hit: THREE.Mesh
     labelEl: HTMLElement
+    labelPath: SVGPathElement | null
+    labelDot: SVGCircleElement | null
     hitRadius: number
     ring: THREE.Mesh
     pointIndex: number
@@ -222,7 +224,17 @@ export function useNebulaNav(opts: NebulaNavOptions) {
 
     const labelEl = document.createElement('div')
     labelEl.className = isPrimary ? 'nv-label is-primary' : 'nv-label'
-    labelEl.textContent = def.label
+    labelEl.innerHTML =
+      '<span class="label-text"></span><svg class="label-line" width="40" height="50" aria-hidden="true"><path fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="1"/><circle r="2.5" fill="rgba(255,255,255,0.6)"/></svg>'
+    ;(labelEl.querySelector('.label-text') as HTMLElement).textContent = def.label
+    const labelPath = labelEl.querySelector('path')
+    const labelDot = labelEl.querySelector('circle')
+    if (isPrimary && labelPath && labelDot) {
+      labelPath.setAttribute('stroke', 'rgba(255,107,53,0.7)')
+      labelPath.setAttribute('stroke-width', '1.5')
+      labelDot.setAttribute('fill', '#FF6B35')
+      labelDot.style.filter = 'drop-shadow(0 0 4px #FF6B35)'
+    }
     labelLayer.appendChild(labelEl)
     labelEl.addEventListener('click', (e) => {
       e.stopPropagation()
@@ -235,6 +247,8 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       group,
       hit,
       labelEl,
+      labelPath,
+      labelDot,
       hitRadius,
       ring,
       pointIndex: decorCount + k,
@@ -539,6 +553,14 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const cy = Math.round(Math.min(Math.max(rig.disp.y, pad), hh - pad))
       rig.labelEl.style.setProperty('--x', `${cx}px`)
       rig.labelEl.style.setProperty('--y', `${cy}px`)
+      // 折线方向：节点在左半屏则折线右拐（朝画面中心），反之左拐
+      if (rig.labelPath && rig.labelDot) {
+        const bendRight = tX < hw / 2
+        const d = bendRight ? 'M20 0 L20 30 L36 30' : 'M20 0 L20 30 L4 30'
+        if (rig.labelPath.getAttribute('d') !== d) rig.labelPath.setAttribute('d', d)
+        const dotCx = bendRight ? '36' : '4'
+        if (rig.labelDot.getAttribute('cx') !== dotCx) rig.labelDot.setAttribute('cx', dotCx)
+      }
       const nx = tX / hw
       const ny = tY / hh
       const inside = nx > 0.3 && nx < 0.7 && ny > 0.25 && ny < 0.7

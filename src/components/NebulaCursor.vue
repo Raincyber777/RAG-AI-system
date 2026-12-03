@@ -16,6 +16,12 @@ let ty = 0
 let raf = 0
 
 function onMove(e: PointerEvent) {
+  // 移出视口（系统 UI 上）时隐藏光标且不更新位置
+  if (e.clientX < 0 || e.clientY < 0 || e.clientX > window.innerWidth || e.clientY > window.innerHeight) {
+    el.value?.classList.add('is-hidden')
+    return
+  }
+  el.value?.classList.remove('is-hidden')
   tx = e.clientX
   ty = e.clientY
 }
@@ -36,6 +42,12 @@ function onOver(e: PointerEvent) {
 function onFocusin() {
   if (el.value) el.value.style.display = ''
 }
+function onHide() {
+  el.value?.classList.add('is-hidden')
+}
+function onShow() {
+  el.value?.classList.remove('is-hidden')
+}
 
 function loop() {
   raf = requestAnimationFrame(loop)
@@ -52,6 +64,10 @@ onMounted(() => {
   window.addEventListener('pointerdown', onDown)
   window.addEventListener('pointerup', onUp)
   window.addEventListener('pointerover', onOver, { passive: true })
+  window.addEventListener('blur', onHide)
+  window.addEventListener('focus', onShow)
+  document.documentElement.addEventListener('mouseleave', onHide)
+  document.documentElement.addEventListener('mouseenter', onShow)
   document.addEventListener('focusin', onFocusin)
   loop()
 })
@@ -62,6 +78,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerdown', onDown)
   window.removeEventListener('pointerup', onUp)
   window.removeEventListener('pointerover', onOver)
+  window.removeEventListener('blur', onHide)
+  window.removeEventListener('focus', onShow)
+  document.documentElement.removeEventListener('mouseleave', onHide)
+  document.documentElement.removeEventListener('mouseenter', onShow)
   document.removeEventListener('focusin', onFocusin)
 })
 </script>

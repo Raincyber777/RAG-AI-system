@@ -6,7 +6,7 @@
  */
 import { ref, reactive, computed, nextTick, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+
 import PolicyModal from '@/components/PolicyModal.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
@@ -40,12 +40,28 @@ const regName = ref('')
 const regPhone = ref('')
 const regEmail = ref('')
 const regPwd = ref('')
+const regConfirm = ref('')
 const regCode = ref('')
 const codeSending = ref(false)
 const codeCountdown = ref(0)
 let codeTimer: ReturnType<typeof setInterval> | null = null
+const codeReceived = ref(false)
 const authError = ref('')
 const authLoading = ref(false)
+const regMismatch = computed(() => regConfirm.value.length > 0 && regConfirm.value !== regPwd.value)
+
+/** 页面级 Toast：挂 body，3s 自动移除 */
+function showToast(text: string, type: 'success' | 'error' = 'success') {
+  const el = document.createElement('div')
+  el.className = `nv-toast ${type}`
+  el.textContent = text
+  document.body.appendChild(el)
+  requestAnimationFrame(() => el.classList.add('in'))
+  window.setTimeout(() => {
+    el.classList.remove('in')
+    window.setTimeout(() => el.remove(), 300)
+  }, 3000)
+}
 const loginCaptchaInput = ref('')
 const regCaptchaInput = ref('')
 const loginExpectedCode = ref('')
@@ -177,7 +193,7 @@ async function submitLogin() {
   authLoading.value = true
   try {
     const payload = await authLogin(account, loginPwd.value)
-    ElMessage.success('登录成功，即将进入课堂')
+    showToast('登录成功，即将进入课堂')
     closeBubble(false)
     if (payload.user?.role === 'admin') {
       window.setTimeout(() => {
@@ -196,7 +212,7 @@ async function submitLogin() {
 async function sendCode() {
   if (codeSending.value || codeCountdown.value > 0) return
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.value.trim())) {
-    authError.value = '请先填写正确的邮箱'
+    showToast('请先填写正确的邮箱', 'error')
     return
   }
   authError.value = ''
@@ -204,6 +220,8 @@ async function sendCode() {
   try {
     const res = await authApi.sendCode('email' as CodeChannel, regEmail.value.trim())
     if (res.dev_code) regCode.value = res.dev_code
+    codeReceived.value = true
+    showToast('验证码已发送至您的邮箱，请查收')
     codeCountdown.value = 60
     codeTimer = setInterval(() => {
       codeCountdown.value -= 1
@@ -219,15 +237,31 @@ async function sendCode() {
   }
 }
 
+const regFormOk = computed(
+  () =>
+    regName.value.trim().length > 0 &&
+    /^1[3-9]\d{9}$/.test(regPhone.value.trim()) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regEmail.value.trim()) &&
+    regPwd.value.length >= 6 &&
+    regConfirm.value === regPwd.value &&
+    regCode.value.trim().length > 0 &&
+    regVerified.value &&
+    agree.value,
+)
+
 async function submitRegister() {
   if (authLoading.value) return
   authError.value = ''
-  if (!regName.value || !regPhone.value || !regEmail.value || !regPwd.value || !regCode.value) {
+  if (!regName.value || !regPhone.value || !regEmail.value || !regPwd.value || !regConfirm.value || !regCode.value) {
     authError.value = '请填写完整注册信息'
     return
   }
   if (!/^1[3-9]\d{9}$/.test(regPhone.value.trim())) {
     authError.value = '请填写正确的手机号'
+    return
+  }
+  if (regPwd.value !== regConfirm.value) {
+    authError.value = '两次输入的密码不一致'
     return
   }
   if (!agree.value) {
@@ -244,7 +278,7 @@ async function submitRegister() {
       code: regCode.value.trim(),
       code_channel: 'email' as CodeChannel,
     })
-    ElMessage.success('注册成功，已自动登录')
+    showToast('注册成功，已自动登录')
     closeBubble(false)
     const dashboard = NAV_NODES.find((n) => n.name === 'dashboard')
     if (dashboard) nav?.focusNode(dashboard, false, 1200)
@@ -266,6 +300,16 @@ function switchLoginType(t: LoginType) {
   authError.value = ''
 }
 
+// 用户修改邮箱后旧验证码失效：重置倒计时与已收码状态
+watch(regEmail, () => {
+  if (codeTimer) {
+    clearInterval(codeTimer)
+    codeTimer = null
+  }
+  codeCountdown.value = 0
+  codeReceived.value = false
+})
+
 onMounted(() => {
   if (!host.value) return
   window.addEventListener('pointermove', onGlobalPointerMove, { passive: true })
@@ -285,7 +329,7 @@ onMounted(() => {
       syncQuery(null)
     },
     onBlocked: (n) => {
-      ElMessage.warning(`「${n.label}」需要登录后才能探索`)
+      showToast(`「${n.label}」需要登录后才能探索`, 'error')
     },
   })
   isMobileRef.value = nav.isMobile
@@ -352,9 +396,24 @@ onBeforeUnmount(() => {
           <Transition name="form-slide" mode="out-in">
             <form v-if="loginTab === 'login'" key="login" class="f-card" @submit.prevent="submitLogin">
               <h3 class="f-title">登录</h3>
-              <div class="seg-tabs" role="tablist">
-                <button class="seg-tab" :class="{ on: loginType === 'email' }" type="button" @click="switchLoginType('email')">邮箱登录</button>
-                <button class="seg-tab" :class="{ on: loginType === 'phone' }" type="button" @click="switchLoginType('phone')">手机号登录</button>
+              <div class="seg-tabs" :data-active="loginType" role="tablist">
+                <div class="switch-thumb"></div>
+                <button
+                  class="seg-btn"
+                  :class="{ on: loginType === 'email' }"
+                  type="button"
+                  @click="switchLoginType('email')"
+                >
+                  邮箱登录
+                </button>
+                <button
+                  class="seg-btn"
+                  :class="{ on: loginType === 'phone' }"
+                  type="button"
+                  @click="switchLoginType('phone')"
+                >
+                  手机号登录
+                </button>
               </div>
               <input
                 v-model.trim="loginAccount"
@@ -393,11 +452,11 @@ onBeforeUnmount(() => {
               <h3 class="f-title">注册</h3>
               <input v-model.trim="regName" class="nv-input" placeholder="昵称" autocomplete="nickname" />
               <input v-model.trim="regPhone" class="nv-input" type="tel" placeholder="手机号" autocomplete="tel" />
-              <input v-model.trim="regEmail" class="nv-input" type="email" placeholder="邮箱（用于接收验证码）" autocomplete="email" />
+              <input v-model.trim="regEmail" class="nv-input" type="email" placeholder="邮箱" autocomplete="email" />
               <div class="code-row">
                 <input v-model.trim="regCode" class="nv-input" placeholder="验证码" maxlength="6" />
                 <button class="code-btn" type="button" :disabled="codeSending || codeCountdown > 0" @click="sendCode">
-                  {{ codeSending ? '发送中…' : codeCountdown > 0 ? `${codeCountdown}s` : '获取验证码' }}
+                  {{ codeSending ? '发送中…' : codeCountdown > 0 ? `${codeCountdown}s 后重发` : '获取验证码' }}
                 </button>
               </div>
               <div class="pwd-wrap">
@@ -412,17 +471,31 @@ onBeforeUnmount(() => {
                   <AppIcon :name="showRegPwd ? 'eye' : 'lock'" :size="16" />
                 </button>
               </div>
-              <label class="agree-line">
-                <input v-model="agree" type="checkbox" />
-                <span>我已阅读并同意<a @click.prevent="showPolicy('terms')">《用户协议》</a>与<a @click.prevent="showPolicy('privacy')">《隐私政策》</a></span>
-              </label>
+              <div class="pwd-wrap">
+                <input
+                  v-model="regConfirm"
+                  class="nv-input"
+                  :type="showRegPwd ? 'text' : 'password'"
+                  :class="{ 'reg-mismatch': regMismatch }"
+                  placeholder="确认密码"
+                  autocomplete="new-password"
+                />
+                <button class="eye" type="button" tabindex="-1" @click="showRegPwd = !showRegPwd">
+                  <AppIcon :name="showRegPwd ? 'eye' : 'lock'" :size="16" />
+                </button>
+              </div>
+              <p v-if="regMismatch" class="nv-form-err">两次输入的密码不一致</p>
               <div class="captcha-row">
                 <input v-model="regCaptchaInput" class="nv-input captcha-input" placeholder="图形验证码" maxlength="4" />
                 <CanvasCaptcha @generated="(c) => (regExpectedCode = c)" />
               </div>
+              <label class="agree-line">
+                <input v-model="agree" type="checkbox" />
+                <span>我已阅读并同意<a @click.prevent="showPolicy('terms')">《用户协议》</a>与<a @click.prevent="showPolicy('privacy')">《隐私政策》</a></span>
+              </label>
               <p v-if="loginTab === 'register' && authError" class="nv-form-err">{{ authError }}</p>
-              <button class="nv-submit" type="submit" :disabled="authLoading || !regVerified">
-                {{ authLoading ? '注册中…' : regVerified ? '注 册' : '请输入图形验证码' }}
+              <button class="nv-submit" type="submit" :disabled="authLoading || !regFormOk">
+                {{ authLoading ? '注册中…' : regFormOk ? '注 册' : '请完善注册信息' }}
               </button>
             </form>
           </Transition>
@@ -453,11 +526,18 @@ onBeforeUnmount(() => {
   font-style: normal;
   font-display: swap;
 }
-/* ZXJY 悬停态科幻字体（Latin 700，6.5KB） */
+/* ZXJY 悬停态科幻字体（Latin，6.5KB + 6.4KB 两个字重） */
 @font-face {
   font-family: 'Orbitron';
   src: url('/fonts/orbitron-latin-700.woff2') format('woff2');
   font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Orbitron';
+  src: url('/fonts/orbitron-latin-900.woff2') format('woff2');
+  font-weight: 900;
   font-style: normal;
   font-display: swap;
 }
@@ -501,21 +581,22 @@ onBeforeUnmount(() => {
 .text-cn { color: #fff; }
 .text-en {
   position: absolute; inset: 0;
-  font-family: 'Orbitron', 'YouSheBiaoTiHei', sans-serif; font-weight: 700; letter-spacing: 0.15em;
-  background: linear-gradient(120deg, #ff6b35 0%, #ffb088 25%, #fff 50%, #ffb088 75%, #ff6b35 100%);
-  background-size: 200% auto;
+  font-family: 'Orbitron', 'YouSheBiaoTiHei', sans-serif; font-weight: 900; letter-spacing: 0.08em;
+  background: linear-gradient(100deg, #ff6b35 0%, #ff8c5a 20%, #ffd5c2 45%, #ff6b35 55%, #ff6b35 100%);
+  background-size: 250% auto;
   -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 20px rgba(255, 107, 53, 0.3)) !important;
   opacity: 0;
   transform: translateZ(0) translateY(20px) scale(0.9);
 }
 .hero-title.hovered .text-cn { opacity: 0; transform: translateY(-20px) scale(0.9); }
 .hero-title.hovered .text-en {
   opacity: 1; transform: translateZ(0) translateY(0) scale(1);
-  animation: hero-shine 2s linear infinite;
+  animation: hero-shine 1.6s linear infinite;
 }
 @keyframes hero-shine {
-  to { background-position: 200% center; }
+  to { background-position: 250% center; }
 }
 .hero-sub {
   font-size: clamp(17px, 2vw, 24px); letter-spacing: 0.35em; margin: 32px 0 0 0.35em;
@@ -622,7 +703,19 @@ onBeforeUnmount(() => {
 .code-row { display: flex; gap: 10px; }
 .code-row .nv-input { flex: 1; }
 .code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 16px; height: 48px; font-size: 13px; transition: all 0.15s ease; }
-.code-btn:disabled { opacity: 0.5; }
+.code-btn:disabled {
+  opacity: 0.5; cursor: not-allowed;
+  color: rgba(255, 255, 255, 0.4); border-color: rgba(255, 255, 255, 0.15);
+}
+.code-received {
+  border-color: rgba(255, 107, 53, 0.6);
+  animation: code-pulse 1s ease;
+}
+@keyframes code-pulse {
+  from { box-shadow: 0 0 0 0 rgba(255, 107, 53, 0.45); }
+  to { box-shadow: 0 0 0 12px rgba(255, 107, 53, 0); }
+}
+.reg-mismatch { border-color: rgba(255, 80, 80, 0.6); }
 .captcha-row { display: flex; gap: 10px; align-items: center; }
 .captcha-input { flex: 1; letter-spacing: 0.2em; text-transform: uppercase; }
 .agree-line {
@@ -644,16 +737,32 @@ onBeforeUnmount(() => {
 .tab-switch i { font-style: normal; opacity: 0.4; }
 
 /* 登录类型 tab + 密码眼睛 + 辅助行 + 找回密码面板 */
-.seg-tabs { display: flex; gap: 6px; background: rgba(255, 255, 255, 0.05); border-radius: 10px; padding: 4px; }
-.seg-tab,
-.seg-tab:focus,
-.seg-tab:active {
+.seg-tabs { position: relative; display: flex; background: rgba(255, 255, 255, 0.04); border-radius: 10px; padding: 4px; }
+.seg-tabs,
+.seg-tabs *,
+.seg-btn:focus,
+.seg-btn:focus-visible,
+.seg-btn:active,
+.seg-btn:hover {
   box-shadow: none !important;
-  text-shadow: none;
-  outline: none;
+  text-shadow: none !important;
+  outline: none !important;
 }
-.seg-tab { flex: 1; border: 1px solid transparent; background: transparent; padding: 10px 0; font-size: 13.5px; font-weight: 600; color: rgba(232, 232, 232, 0.5); border-radius: 8px; transition: all 0.15s ease; }
-.seg-tab.on { background: rgba(255, 107, 53, 0.15); border: 1px solid rgba(255, 107, 53, 0.4); color: #ff6b35; }
+.switch-thumb {
+  position: absolute; top: 4px; left: 4px;
+  width: calc(50% - 4px); height: calc(100% - 8px);
+  background: rgba(255, 107, 53, 0.15);
+  border: 1px solid rgba(255, 107, 53, 0.4);
+  border-radius: 6px; z-index: 0;
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.seg-tabs[data-active='phone'] .switch-thumb { transform: translateX(100%); }
+.seg-btn {
+  position: relative; z-index: 1; flex: 1; border: none; background: transparent;
+  padding: 10px 0; font-size: 13.5px; font-weight: 600;
+  color: rgba(255, 255, 255, 0.5); transition: color 0.2s ease;
+}
+.seg-btn.on { color: #ff6b35; }
 .pwd-wrap { position: relative; }
 .pwd-wrap .nv-input { padding-right: 46px; }
 .eye {
@@ -693,35 +802,25 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 4px; padding: 8px 20px;
   backdrop-filter: blur(8px);
-  transform: translate3d(var(--x, -9999px), var(--y, -9999px), 0) translate(-50%, -220%);
+  transform: translate3d(var(--x, -9999px), var(--y, -9999px), 0) translate(-50%, -100%);
   will-change: transform;
   backface-visibility: hidden;
   transform-style: preserve-3d;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease, opacity 0.3s ease;
   pointer-events: auto; user-select: none;
 }
-/* 连接线：标签底部竖直向下指向光环 */
-.nv-label::after {
-  content: ''; position: absolute; left: 50%; top: 100%;
-  width: 1px; height: 28px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0.1));
+/* SVG 折线连接线：标签底部向下再拐向画面中心，末端锚点圆点 */
+.nv-label .label-line {
+  position: absolute; left: 50%; top: 100%;
   transform: translateX(-50%);
+  overflow: visible;
 }
-/* 连接线末端锚点圆点 */
-.nv-label::before {
-  content: ''; position: absolute; left: 50%; top: calc(100% + 26px);
-  width: 3px; height: 3px; border-radius: 50%;
-  background: rgba(255, 255, 255, 0.6);
-  transform: translateX(-50%);
-}
-.nv-label.is-primary::after {
-  width: 1.5px;
-  background: linear-gradient(to bottom, rgba(255, 107, 53, 0.7), rgba(255, 107, 53, 0.2));
-}
-.nv-label.is-primary::before {
-  background: #ff6b35; box-shadow: 0 0 6px #ff6b35;
-}
+.nv-label .label-text { letter-spacing: inherit; }
 .nv-label.on {
+  background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.5);
+  color: #fff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
+}
+.nv-label.is-primary {
   background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.5);
   color: #fff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
 }
