@@ -196,7 +196,7 @@ async function submitLogin() {
     const payload = await authLogin(account, loginPwd.value)
     showToast('登录成功，即将进入课堂')
     closeBubble(false)
-    if (payload.user?.role === 'admin') {
+    if (payload.user?.role === 'admin' || payload.user?.role === 'super') {
       window.setTimeout(() => {
         window.location.href = '/admin/welcome?sso=1'
       }, 400)
