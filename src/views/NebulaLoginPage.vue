@@ -1099,9 +1099,10 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
 }
 .nv-label .label-text { letter-spacing: inherit; }
+.nv-label:hover,
 .nv-label.on {
-  background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.5);
-  color: #fff; box-shadow: 0 0 16px rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.7);
+  color: #fff; box-shadow: 0 0 24px rgba(255, 255, 255, 0.3), 0 0 64px rgba(255, 255, 255, 0.12);
 }
 .nv-label.is-primary {
   font-size: 17px; padding: 12px 28px; letter-spacing: 0.1em;
@@ -1115,7 +1116,11 @@ onBeforeUnmount(() => {
 .nv-label.is-primary::before {
   background: #ff6b35; box-shadow: 0 0 6px #ff6b35;
 }
-.nv-label.is-primary.on { color: #ff6b35; border-color: rgba(255, 107, 53, 0.9); background: rgba(255, 107, 53, 0.25); box-shadow: 0 0 20px rgba(255, 107, 53, 0.3); }
+.nv-label.is-primary:hover,
+.nv-label.is-primary.on {
+  color: #ff8a5c; border-color: #ff6b35; background: rgba(255, 107, 53, 0.28);
+  box-shadow: 0 0 30px rgba(255, 107, 53, 0.5), 0 0 72px rgba(255, 107, 53, 0.2);
+}
 
 /* ===== 板块内容弹窗（显式白系配色，禁继承深色文字） ===== */
 .modal-mask {

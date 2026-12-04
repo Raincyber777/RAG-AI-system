@@ -220,7 +220,6 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     glowBase: number
     glowShrink: number
     pointIndex: number
-    disp: { x: number; y: number; init: boolean }
   }
 
   /** 标签 DOM 层：定位由 updateLabels 手动驱动（CSS 变量），不用 CSS2DRenderer */
@@ -287,7 +286,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     })
 
     nebulaGroup.add(group)
-    rigs.push({
+    const rig: NodeRig = {
       def,
       group,
       hit,
@@ -302,8 +301,10 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       glowBase: glowScale,
       glowShrink: 1,
       pointIndex: decorCount + k,
-      disp: { x: 0, y: 0, init: false },
-    })
+    }
+    rigs.push(rig)
+    labelEl.addEventListener('pointerenter', () => setHover(rig))
+    labelEl.addEventListener('pointerleave', () => setHover(null))
   }
 
   /* ---------- 统一距离阈值连线（节点是网络普通一员） ---------- */
@@ -396,6 +397,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const lookCur = HOME_LOOK.clone()
   const basePos = HOME_POS.clone()
   const anchorWorld = new THREE.Vector3()
+  const camSpace = new THREE.Vector3()
   const raycaster = new THREE.Raycaster()
   const ndc = new THREE.Vector2()
 
@@ -523,6 +525,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
     ndc.set(nx, -ny)
     if (mode === 'overview') {
+      if (e.target instanceof Element && e.target.closest('.nv-label')) return
       raycaster.setFromCamera(ndc, camera)
       const hits = raycaster.intersectObjects(rigs.map((r) => r.hit), false)
       const hitRig = hits.length ? rigs.find((r) => r.hit === hits[0]!.object) ?? null : null
@@ -584,35 +587,28 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const posAttr = starGeo.getAttribute('position') as THREE.BufferAttribute
   const posArr = posAttr.array as Float32Array
 
-  /** 标签定位：render 之后调用（使用最新相机矩阵）；lerp 平滑 + 边界钳制 + 禁区避让 */
+  /** 标签定位：render 之后调用；刚性贴合节点（随节点同步移动），相机背面/视口外时剔除隐藏 */
   function updateLabels() {
     const hw = host.clientWidth || window.innerWidth
     const hh = host.clientHeight || window.innerHeight
     for (const rig of rigs) {
       rig.group.getWorldPosition(anchorWorld)
+      camSpace.copy(anchorWorld).applyMatrix4(camera.matrixWorldInverse)
       const v = anchorWorld.project(camera)
       const tX = (v.x * 0.5 + 0.5) * hw
       const tY = (-v.y * 0.5 + 0.5) * hh
-      if (!rig.disp.init) {
-        rig.disp.x = tX
-        rig.disp.y = tY
-        rig.disp.init = true
-      }
-      rig.disp.x += (tX - rig.disp.x) * 0.15
-      rig.disp.y += (tY - rig.disp.y) * 0.15
-      const pad = rig.def.name === 'login' ? 170 : 110
-      // 右上角是 FAB 板块导航按钮（约 100×100）：标签落点在顶部区域时加大右侧钳制避让
-      const padRight = rig.def.name !== 'login' && tY < 190 ? 200 : pad
-      const cx = Math.round(Math.min(Math.max(rig.disp.x, pad), hw - padRight))
-      const cy = Math.round(Math.min(Math.max(rig.disp.y, pad), hh - pad))
-      rig.labelEl.style.setProperty('--x', `${cx}px`)
-      rig.labelEl.style.setProperty('--y', `${cy}px`)
+      rig.labelEl.style.setProperty('--x', `${Math.round(tX)}px`)
+      rig.labelEl.style.setProperty('--y', `${Math.round(tY)}px`)
       const nx = tX / hw
       const ny = tY / hh
+      const hidden = camSpace.z > 0 || v.x < -1.02 || v.x > 1.02 || v.y < -1.02 || v.y > 1.02
       const inside = nx > 0.3 && nx < 0.7 && ny > 0.25 && ny < 0.7
       const notTarget = flight !== null && flight.rig !== rig
-      const target = inside || notTarget ? '0' : '1'
-      if (rig.labelEl.style.opacity !== target) rig.labelEl.style.opacity = target
+      const target = hidden || inside || notTarget ? '0' : '1'
+      if (rig.labelEl.style.opacity !== target) {
+        rig.labelEl.style.opacity = target
+        rig.labelEl.style.pointerEvents = target === '1' ? 'auto' : 'none'
+      }
     }
   }
 
