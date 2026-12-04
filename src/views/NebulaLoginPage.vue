@@ -389,11 +389,12 @@ onMounted(() => {
       active.value = n
       syncQuery(n)
       if (n.name === 'login') {
+        sectionBubble.value = null
         openBubble()
       } else {
         // 板块节点（产品功能/使用流程/常见问题）：未登录即可查看内容气泡
         sectionBubble.value = n.name as 'product' | 'how' | 'faq'
-        faqOpenIdx.value = -1
+        faqOpenIdx.value = 0
         openBubbleFor(n.name)
       }
     },
@@ -991,6 +992,7 @@ onBeforeUnmount(() => {
   background: rgba(22, 22, 24, 0.96); backdrop-filter: blur(20px);
   border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px;
   color: rgba(255, 255, 255, 0.85);
+  pointer-events: auto;
   transform: translateY(24px) scale(0.96); opacity: 0;
   transform-origin: top left;
   transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
