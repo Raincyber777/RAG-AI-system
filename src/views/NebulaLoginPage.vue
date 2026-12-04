@@ -13,6 +13,7 @@ import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav, easeInOutCubic } from '@/composables/useNebulaNav'
 import { login as authLogin, register as authRegister } from '@/store/auth'
+import { beginWarp, flashWarp, fadeWarp, WARP_USER, WARP_ADMIN } from '@/state/spaceWarp'
 import { authApi, faqApi, type CodeChannel } from '@/api'
 import { ApiError } from '@/api/http'
 import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
@@ -323,14 +324,27 @@ async function submitLogin() {
   try {
     const payload = await authLogin(account, loginPwd.value)
     showToast('登录成功，即将进入课堂')
-    closeBubble(false)
-    if (payload.user?.role === 'admin' || payload.user?.role === 'super') {
+    const isAdminRole = payload.user?.role === 'admin' || payload.user?.role === 'super'
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const finish = () => {
+      closeBubble(false)
+      if (isAdminRole) window.location.href = '/admin/welcome?sso=1'
+      else router.replace('/studio')
+    }
+    const loginNodeDef = NAV_NODES.find((n) => n.name === 'login')
+    const diving = !reduced && !!loginNodeDef && nav?.diveNode(loginNodeDef, 950, () => {
+      flashWarp()
       window.setTimeout(() => {
-        window.location.href = '/admin/welcome?sso=1'
-      }, 400)
+        finish()
+        fadeWarp()
+      }, 130)
+    })
+    if (!diving) {
+      finish()
       return
     }
-    window.setTimeout(() => router.replace('/studio'), 400)
+    beginWarp(isAdminRole ? WARP_ADMIN : WARP_USER)
+    flying.value = true
   } catch (e) {
     const msg = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
     // 未注册账号：弹提示窗引导去注册（后端 400 detail 含「尚未注册」关键字兜底）
@@ -415,8 +429,24 @@ async function submitRegister() {
       code_channel: 'email' as CodeChannel,
     })
     showToast('注册成功，已自动登录')
-    closeBubble(false)
-    window.setTimeout(() => router.replace('/studio'), 400)
+    const regReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const regFinish = () => {
+      closeBubble(false)
+      router.replace('/studio')
+    }
+    const regDiving = !regReduced && nav?.diveNode(NAV_NODES.find((n) => n.name === 'login')!, 950, () => {
+      flashWarp()
+      window.setTimeout(() => {
+        regFinish()
+        fadeWarp()
+      }, 130)
+    })
+    if (!regDiving) {
+      regFinish()
+      return
+    }
+    beginWarp(WARP_USER)
+    flying.value = true
   } catch (e) {
     authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
   } finally {
@@ -799,7 +829,8 @@ onBeforeUnmount(() => {
 </style>
 
 <style scoped>
-.nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #0a0a0b; }
+.nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #0a0a0b; animation: nebula-page-in 0.45s ease both; }
+@keyframes nebula-page-in { from { opacity: 0; } to { opacity: 1; } }
 .nv-host { position: absolute; inset: 0; }
 .nv-vignette {
   position: fixed; inset: 0; z-index: 3; pointer-events: none;

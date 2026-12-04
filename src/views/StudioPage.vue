@@ -15,6 +15,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import AppSelect from '@/components/AppSelect.vue'
 import { addClassNote, findNote, updateNote, removeClassNote, courseList, addCourse, classNotes, removeCourse, renameCourse, ensureNotesLoaded, noteFromApi } from '@/store/study'
 import { currentUser } from '@/store/auth'
+import { recentlyWarped } from '@/state/spaceWarp'
 import { notesApi, type ApiNote } from '@/api'
 import { ApiError } from '@/api/http'
 import { wrongBook } from '@/store/quiz'
@@ -35,6 +36,10 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+const warpEnter = ref(recentlyWarped() || route.query.sso === '1')
+onActivated(() => {
+  if (recentlyWarped()) warpEnter.value = true
+})
 
 // ---------- 上传材料（格式来自全站统一的 uploadFormats 注册表） ----------
 type FileKind = UploadKind
@@ -1085,7 +1090,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page" :class="{ 'warp-enter': warpEnter }">
     <!-- 页头 -->
     <header class="page-head">
       <div>
@@ -1532,6 +1537,14 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .page { padding: 28px 32px 48px; max-width: 1280px; width: 100%; margin: 0 auto; }
+.warp-enter { animation: warp-page-in 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) 0.3s both; }
+@keyframes warp-page-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .warp-enter { animation-delay: 0s; animation-duration: 0.15s; }
+}
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 22px; }
 .stat-chips { display: flex; gap: 10px; }
 .chip { font-size: 13px; padding: 8px 14px; border-radius: var(--radius-md); font-weight: 500; }

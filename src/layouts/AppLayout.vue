@@ -13,6 +13,7 @@ import AuthModal from '@/components/AuthModal.vue'
 import GuestHintModal from '@/components/GuestHintModal.vue'
 import { userProfile } from '@/store/study'
 import { isGuest, role, logout as authLogout, showGuestHint, buildAdminSsoUrl } from '@/store/auth'
+import { rampWarp, WARP_ADMIN } from '@/state/spaceWarp'
 import { refreshUnread, unreadCount } from '@/store/notice'
 import LogoMark from '@/components/LogoMark.vue'
 import FloatingChat from '@/components/FloatingChat.vue'
@@ -62,7 +63,10 @@ function handleLogout() {
 /** 返回管理端（管理员 / 超级管理员）：携带登录态 SSO 跳回管理端工作台 */
 function backToAdmin() {
   sidebarOpen.value = false
-  window.location.href = buildAdminSsoUrl()
+  rampWarp(WARP_ADMIN)
+  window.setTimeout(() => {
+    window.location.href = buildAdminSsoUrl()
+  }, 420)
 }
 
 /* ---------- 游客模式守卫：拦截主内容区的交互，统一弹出登录 ---------- */
