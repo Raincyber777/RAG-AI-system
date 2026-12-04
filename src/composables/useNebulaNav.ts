@@ -35,6 +35,9 @@ const HOME_LOOK = new THREE.Vector3(0, 6, 0)
 const INTRO_MS = 1500
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
+/** 首尾减速：板块导航菜单跳转相机动画用 */
+export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+type EaseFn = (t: number) => number
 
 /** 光晕贴图：径向渐变（中心 0.35 → 0.4 处 0.12 → 边缘 0） */
 function createGlowTexture(colorHex: string, size = 256): THREE.CanvasTexture {
@@ -384,6 +387,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     fromLook: THREE.Vector3
     toLook: THREE.Vector3
     rig: NodeRig | null
+    ease: EaseFn
   } | null = null
   let lastInteract = performance.now()
   let uiLocked = false
@@ -410,7 +414,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     applyLineFocus(rig)
   }
 
-  function startFlight(rig: NodeRig | null, instant: boolean, dur = 1000) {
+  function startFlight(rig: NodeRig | null, instant: boolean, dur = 1000, ease: EaseFn = easeOutExpo) {
     const to = new THREE.Vector3()
     const toLook = new THREE.Vector3()
     if (rig) {
@@ -445,10 +449,11 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       fromLook: lookCur.clone(),
       toLook,
       rig,
+      ease,
     }
   }
 
-  function focusNode(def: NebulaNode, instant = false, duration = 1000) {
+  function focusNode(def: NebulaNode, instant = false, duration = 1000, ease?: EaseFn) {
     if (mode === 'flying') return
     const rig = rigs.find((r) => r.def.name === def.name)
     if (!rig || rig === focused) return
@@ -457,7 +462,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       return
     }
     setHover(null)
-    startFlight(rig, instant, duration)
+    startFlight(rig, instant, duration, ease)
   }
 
   /** 节点世界坐标投影到屏幕像素 */
@@ -596,7 +601,9 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.disp.x += (tX - rig.disp.x) * 0.15
       rig.disp.y += (tY - rig.disp.y) * 0.15
       const pad = rig.def.name === 'login' ? 170 : 110
-      const cx = Math.round(Math.min(Math.max(rig.disp.x, pad), hw - pad))
+      // 右上角是 FAB 板块导航按钮（约 100×100）：标签落点在顶部区域时加大右侧钳制避让
+      const padRight = rig.def.name !== 'login' && tY < 190 ? 200 : pad
+      const cx = Math.round(Math.min(Math.max(rig.disp.x, pad), hw - padRight))
       const cy = Math.round(Math.min(Math.max(rig.disp.y, pad), hh - pad))
       rig.labelEl.style.setProperty('--x', `${cx}px`)
       rig.labelEl.style.setProperty('--y', `${cy}px`)
@@ -629,7 +636,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       if (p >= 1) introDone = true
     }
 
-    if (!drag.on && !uiLocked && performance.now() - lastInteract > 2500) {
+    if (!drag.on && !uiLocked && mode !== 'flying' && performance.now() - lastInteract > 2500) {
       nebulaGroup.rotation.y += 0.0004
     }
     if (!drag.on && (Math.abs(drag.vx) > 0.0001 || Math.abs(drag.vy) > 0.0001)) {
@@ -642,7 +649,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     if (flight) {
       const p = Math.min((performance.now() - flight.t0) / flight.dur, 1)
       flightP = p
-      const e = easeOutExpo(p)
+      const e = flight.ease(p)
       camera.position.lerpVectors(flight.from, flight.to, e)
       lookCur.lerpVectors(flight.fromLook, flight.toLook, e)
       camera.fov = 70 + 15 * Math.sin(p * Math.PI)
@@ -755,5 +762,5 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelLayer.remove()
   }
 
-  return { focusNode, goOverview, dispose, isMobile, projectNode, setUiLocked }
+  return { focusNode, goOverview, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
 }

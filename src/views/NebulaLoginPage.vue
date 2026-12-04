@@ -11,7 +11,7 @@ import PolicyModal from '@/components/PolicyModal.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
-import { useNebulaNav } from '@/composables/useNebulaNav'
+import { useNebulaNav, easeInOutCubic } from '@/composables/useNebulaNav'
 import { login as authLogin, register as authRegister } from '@/store/auth'
 import { authApi, faqApi, type CodeChannel } from '@/api'
 import { ApiError } from '@/api/http'
@@ -212,6 +212,7 @@ function closeBubble(flyBack = true) {
   bubbleOpen.value = false
   sectionBubble.value = null
   active.value = null
+  activeSection.value = null
   flying.value = false
   nav?.setUiLocked(false)
   if (flyBack) nav?.goOverview()
@@ -227,6 +228,78 @@ function startLogin() {
   authError.value = ''
   flying.value = true
   nav?.focusNode(node, false, 1200)
+}
+
+/* ---------- 右上角板块导航（FAB + 下拉菜单） ---------- */
+const NAV_MENU: { id: NebulaNode['name']; label: string }[] = [
+  { id: 'product', label: '产品功能' },
+  { id: 'how', label: '使用流程' },
+  { id: 'faq', label: '常见问题' },
+  { id: 'login', label: '登录体验' },
+]
+const isOpen = ref(false)
+const activeSection = ref<string | null>(null)
+const fabEl = ref<HTMLButtonElement | null>(null)
+const menuEl = ref<HTMLElement | null>(null)
+const fabHint = ref(false)
+let menuCloseTimer: ReturnType<typeof setTimeout> | null = null
+
+function toggleMenu() {
+  isOpen.value = !isOpen.value
+}
+
+/** 移出按钮/菜单 280ms 后自动收起 */
+function armMenuClose() {
+  if (!isOpen.value) return
+  if (menuCloseTimer) clearTimeout(menuCloseTimer)
+  menuCloseTimer = setTimeout(() => {
+    isOpen.value = false
+    menuCloseTimer = null
+  }, 280)
+}
+function cancelMenuClose() {
+  if (menuCloseTimer) {
+    clearTimeout(menuCloseTimer)
+    menuCloseTimer = null
+  }
+}
+
+function onDocPointerDown(e: PointerEvent) {
+  const t = e.target as Node | null
+  if (t && (fabEl.value?.contains(t) || menuEl.value?.contains(t))) return
+  isOpen.value = false
+}
+function onDocKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !isOpen.value) return
+  isOpen.value = false
+  fabEl.value?.focus()
+}
+watch(isOpen, (v) => {
+  if (v) {
+    document.addEventListener('pointerdown', onDocPointerDown, true)
+    document.addEventListener('keydown', onDocKeydown, true)
+  } else {
+    cancelMenuClose()
+    document.removeEventListener('pointerdown', onDocPointerDown, true)
+    document.removeEventListener('keydown', onDocKeydown, true)
+  }
+})
+
+/** 菜单跳转：关菜单/已有弹窗 → 900ms easeInOutCubic 飞抵节点 → onArrive 开气泡 */
+function menuJump(id: string) {
+  if (nav?.isBusy()) return
+  if (activeSection.value === id && bubbleOpen.value) {
+    isOpen.value = false
+    return
+  }
+  const node = NAV_NODES.find((n) => n.name === id)
+  if (!node) return
+  isOpen.value = false
+  if (bubbleOpen.value) closeBubble(false)
+  authError.value = ''
+  flying.value = true
+  activeSection.value = id
+  nav?.focusNode(node, false, 900, easeInOutCubic)
 }
 
 /* ---------- 表单提交 ---------- */
@@ -387,6 +460,8 @@ onMounted(() => {
     isAuthed,
     onArrive: (n) => {
       active.value = n
+      activeSection.value = n.name
+      isOpen.value = false // 飞行期间残留的菜单在抵达时收起
       syncQuery(n)
       if (n.name === 'login') {
         sectionBubble.value = null
@@ -414,12 +489,20 @@ onMounted(() => {
   const q = typeof route.query.node === 'string' ? route.query.node : ''
   const target = NAV_NODES.find((n) => n.name === q)
   if (target) nav.focusNode(target, true)
+  // 首次进入播放一次 FAB 弹跳提示（reduced-motion 不播）
+  if (!sessionStorage.getItem('nv_fab_hint') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    sessionStorage.setItem('nv_fab_hint', '1')
+    fabHint.value = true
+  }
 })
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize)
   window.removeEventListener('pointermove', onGlobalPointerMove)
   if (codeTimer) clearInterval(codeTimer)
+  cancelMenuClose()
+  document.removeEventListener('pointerdown', onDocPointerDown, true)
+  document.removeEventListener('keydown', onDocKeydown, true)
   nav?.dispose()
   nav = null
 })
@@ -630,6 +713,50 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <!-- 右上角板块导航 -->
+    <button
+      ref="fabEl"
+      class="nv-fab"
+      :class="{ open: isOpen, hint: fabHint }"
+      type="button"
+      aria-label="打开板块导航"
+      :aria-expanded="isOpen"
+      aria-controls="nv-menu"
+      @click="toggleMenu"
+      @pointerenter="cancelMenuClose"
+      @pointerleave="armMenuClose"
+      @animationend="fabHint = false"
+    >
+      <span class="nv-fab-ico" aria-hidden="true"></span>
+    </button>
+
+    <Teleport to="body">
+      <div
+        id="nv-menu"
+        ref="menuEl"
+        class="nv-menu"
+        :class="{ open: isOpen }"
+        role="menu"
+        aria-label="板块导航"
+        @pointerenter="cancelMenuClose"
+        @pointerleave="armMenuClose"
+      >
+        <button
+          v-for="(m, i) in NAV_MENU"
+          :key="m.id"
+          class="nv-menu-item"
+          :class="{ on: activeSection === m.id }"
+          :style="{ '--i': i }"
+          type="button"
+          role="menuitem"
+          @click="menuJump(m.id)"
+        >
+          <span class="nv-menu-dot" aria-hidden="true"></span>
+          <span>{{ m.label }}</span>
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -1108,5 +1235,87 @@ onBeforeUnmount(() => {
 @keyframes modal-item-in {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: none; }
+}
+
+/* ===== 右上角板块导航（FAB + 下拉菜单） ===== */
+.nv-fab {
+  position: fixed; top: 28px; right: 32px; z-index: 100;
+  width: 52px; height: 52px; padding: 0; border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(12, 12, 14, 0.78);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  display: flex; align-items: center; justify-content: center;
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.26s ease, background 0.26s ease;
+}
+.nv-fab:hover { transform: scale(1.06); border-color: rgba(255, 107, 53, 0.85); }
+.nv-fab:focus-visible { outline: 2px solid rgba(255, 107, 53, 0.7); outline-offset: 3px; }
+.nv-fab.open { border-color: rgba(255, 107, 53, 0.85); background: rgba(26, 17, 12, 0.82); }
+.nv-fab.hint { animation: nv-fab-bounce 1.1s cubic-bezier(0.34, 1.56, 0.64, 1) 0.6s 1; }
+@keyframes nv-fab-bounce {
+  0%, 100% { transform: scale(1); }
+  30% { transform: scale(1.14); }
+  55% { transform: scale(0.94); }
+  78% { transform: scale(1.06); }
+}
+.nv-fab-ico { position: relative; display: block; width: 18px; height: 18px; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.nv-fab-ico::before,
+.nv-fab-ico::after {
+  content: ''; position: absolute; left: 50%; top: 50%;
+  width: 18px; height: 2px; margin: -1px 0 0 -9px; border-radius: 1px;
+  background: #ededed; transition: background 0.26s ease;
+}
+.nv-fab-ico::after { transform: rotate(90deg); }
+.nv-fab.open .nv-fab-ico { transform: rotate(135deg); }
+.nv-fab.open .nv-fab-ico::before,
+.nv-fab.open .nv-fab-ico::after { background: #ff7a45; }
+
+.nv-menu {
+  position: fixed; top: 92px; right: 32px; z-index: 100;
+  width: 232px; padding: 8px; box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 6px;
+  background: rgba(12, 12, 14, 0.78);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
+  opacity: 0; transform: translateY(-10px);
+  visibility: hidden; pointer-events: none;
+  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s linear 0.24s;
+}
+.nv-menu.open {
+  opacity: 1; transform: translateY(0); visibility: visible; pointer-events: auto;
+  transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s;
+}
+.nv-menu-item {
+  height: 48px; flex-shrink: 0; width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 14px; border-radius: 10px;
+  border: 1px solid transparent; background: transparent;
+  color: rgba(255, 255, 255, 0.78); font-size: 14px; letter-spacing: 0.05em;
+  font-family: inherit; text-align: left;
+  opacity: 0; transform: translateY(-6px);
+  transition: opacity 0.22s ease, transform 0.22s ease, border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
+}
+.nv-menu.open .nv-menu-item {
+  opacity: 1; transform: translateY(0);
+  transition-delay: calc(40ms + var(--i) * 45ms), calc(40ms + var(--i) * 45ms), 0s, 0s, 0s;
+}
+.nv-menu-item:hover { border-color: rgba(255, 107, 53, 0.55); background: rgba(255, 255, 255, 0.06); color: #fff; }
+.nv-menu-item:focus-visible { outline: 2px solid rgba(255, 107, 53, 0.7); outline-offset: 2px; }
+.nv-menu-dot {
+  width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.25);
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+.nv-menu-item.on { color: #fff; }
+.nv-menu-item.on .nv-menu-dot { background: #ff6b35; box-shadow: 0 0 8px rgba(255, 107, 53, 0.7); }
+
+@media (max-width: 899px) {
+  .nv-fab { top: 20px; right: 20px; width: 48px; height: 48px; }
+  .nv-menu { top: 80px; right: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv-fab, .nv-fab-ico, .nv-menu, .nv-menu-item { transition-duration: 0.06s; }
+  .nv-fab.hint { animation: none; }
+  .nv-menu.open .nv-menu-item { transition-delay: 0s; }
 }
 </style>
