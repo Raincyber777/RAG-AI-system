@@ -955,6 +955,21 @@ onBeforeUnmount(() => {
 }
 .nv-input::placeholder { color: rgba(232, 232, 232, 0.35); }
 .nv-input:focus { border-color: rgba(255, 107, 53, 0.6); box-shadow: 0 0 0 3px rgba(255, 107, 53, 0.12); }
+/* 密码管理器自动填充（Edge/Chrome）：UA 会强灌浅蓝白底，用 inset box-shadow 盖回深色玻璃底，文字保持白色、光标橙色 */
+.nv-input:-webkit-autofill,
+.nv-input:-webkit-autofill:hover,
+.nv-input:-webkit-autofill:focus,
+.nv-input:-webkit-autofill:active {
+  -webkit-text-fill-color: #ededed;
+  caret-color: #ff6b35;
+  -webkit-box-shadow: 0 0 0 1000px #1f1f21 inset;
+  box-shadow: 0 0 0 1000px #1f1f21 inset;
+  transition: background-color 9999s ease-out 0s;
+}
+.nv-input:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px #1f1f21 inset, 0 0 0 3px rgba(255, 107, 53, 0.12);
+  box-shadow: 0 0 0 1000px #1f1f21 inset, 0 0 0 3px rgba(255, 107, 53, 0.12);
+}
 .code-row { display: flex; gap: 10px; }
 .code-row .nv-input { flex: 1; }
 .code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 16px; height: 48px; font-size: 13px; transition: all 0.15s ease; }
