@@ -139,7 +139,7 @@ export const userProfile = reactive({
   email: '',
   phone: '',
   avatar: '', // 头像图片地址（上传预览为 objectURL，登录后为后端媒体地址）
-  color: '#5645d4',
+  color: '#ff6b35',
 })
 
 // 登录资料变化（登录 / SSO 接入 / 资料修改）即时同步到共享资料

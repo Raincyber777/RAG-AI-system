@@ -1044,11 +1044,11 @@ void demo
   padding: 1.6px;
   background: conic-gradient(
     from var(--beam),
-    rgba(86, 69, 212, 0) 0deg,
-    rgba(86, 69, 212, 0) 210deg,
+    rgba(255, 107, 53, 0) 0deg,
+    rgba(255, 107, 53, 0) 210deg,
     rgba(123, 63, 242, 0.75) 300deg,
     #ff6b35 335deg,
-    rgba(86, 69, 212, 0) 360deg
+    rgba(255, 107, 53, 0) 360deg
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
@@ -1057,7 +1057,7 @@ void demo
   opacity: 0; transition: opacity 0.35s ease;
   pointer-events: none;
 }
-.composer-box:focus-within { border-color: rgba(86, 69, 212, 0.4); box-shadow: 0 0 0 3px var(--tint-lavender); }
+.composer-box:focus-within { border-color: rgba(255, 107, 53, 0.4); box-shadow: 0 0 0 3px var(--tint-lavender); }
 .composer-box:focus-within::before { opacity: 1; animation: beam-spin 2.8s linear infinite; }
 @keyframes beam-spin { to { --beam: 360deg; } }
 .composer-input {
@@ -1175,7 +1175,7 @@ void demo
   color: var(--slate); display: flex; align-items: center; justify-content: center;
   transition: all 0.15s ease;
 }
-.to-bottom:hover { color: var(--primary); border-color: var(--primary); box-shadow: 0 4px 16px rgba(86, 69, 212, 0.2); }
+.to-bottom:hover { color: var(--primary); border-color: var(--primary); box-shadow: 0 4px 16px rgba(255, 107, 53, 0.2); }
 .fade-up-enter-active, .fade-up-leave-active { transition: opacity 0.2s ease, transform 0.2s ease; }
 .fade-up-enter-from, .fade-up-leave-to { opacity: 0; transform: translateY(8px); }
 
@@ -1193,8 +1193,8 @@ void demo
 .msg-nav:hover,
 .msg-nav:focus-within {
   width: 268px; border-radius: var(--radius-lg);
-  border-color: rgba(86, 69, 212, 0.45);
-  box-shadow: 0 8px 26px rgba(86, 69, 212, 0.16);
+  border-color: rgba(255, 107, 53, 0.45);
+  box-shadow: 0 8px 26px rgba(255, 107, 53, 0.16);
 }
 .nav-handle {
   width: 40px; height: 40px; flex-shrink: 0;
@@ -1222,7 +1222,7 @@ void demo
 .row-user, .row-ai { scroll-margin-top: 14px; }
 @keyframes msg-flash {
   0% { box-shadow: 0 0 0 4px rgba(255, 107, 53, 0.35); }
-  100% { box-shadow: 0 0 0 0 rgba(86, 69, 212, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 107, 53, 0); }
 }
 .row-user.flash .bubble-user { animation: msg-flash 1.3s ease-out; }
 

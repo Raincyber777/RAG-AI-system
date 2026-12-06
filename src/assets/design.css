@@ -14,9 +14,9 @@
   --link-blue: #5cb1ff;
   --brand-orange: #ff6b35;
   --brand-pink: #ff64c8;
-  --brand-purple: #a78bfa;
-  --brand-purple-300: #b9a6f6;
-  --brand-purple-800: #cabdfd;
+  --brand-purple: #ffb489;
+  --brand-purple-300: rgba(255, 107, 53, 0.35);
+  --brand-purple-800: #ffab7e;
   --brand-teal: #3cc4c0;
   --brand-green: #2fbf52;
   --brand-yellow: #f5d75e;
@@ -26,7 +26,7 @@
   --tint-peach: rgba(255, 107, 53, 0.12);
   --tint-rose: rgba(255, 100, 200, 0.1);
   --tint-mint: rgba(46, 196, 98, 0.13);
-  --tint-lavender: rgba(159, 124, 255, 0.14);
+  --tint-lavender: rgba(255, 138, 76, 0.12);
   --tint-sky: rgba(64, 156, 255, 0.13);
   --tint-yellow: rgba(245, 215, 94, 0.11);
   --tint-yellow-bold: rgba(245, 215, 94, 0.2);
@@ -368,6 +368,15 @@ input[type='range']::-webkit-slider-thumb {
 }
 
 /* ---------- Element Plus 暗色适配（StudyCenter 表单 / 全局 MessageBox 等） ---------- */
+:root {
+  --el-color-primary: #ff6b35;
+  --el-color-primary-light-3: #ff8a5c;
+  --el-color-primary-light-5: #ffab7e;
+  --el-color-primary-light-7: #ffc9a6;
+  --el-color-primary-light-8: #ffddc2;
+  --el-color-primary-light-9: rgba(255, 107, 53, 0.12);
+  --el-color-primary-dark-2: #e5521f;
+}
 .el-select__wrapper,
 .el-input__wrapper,
 .el-textarea__inner {

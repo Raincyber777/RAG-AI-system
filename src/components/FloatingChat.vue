@@ -534,14 +534,14 @@ interface FloatMsg {
 .fc-file button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--ink, #1f2937); background: #1f2937; color: #fff; border-radius: 8px; padding: 5px 10px; font-size: 11px; cursor: pointer; }
 .fc-file button:disabled { opacity: 0.6; }
 .fc-listen { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 8px 12px; background: var(--brand-soft, #f2f0ff); border-radius: 10px; font-size: 12px; color: var(--brand, #ff6b35); font-weight: 600; }
-.fc-listen-dot { width: 8px; height: 8px; border-radius: 50%; background: #7b3ff2; animation: fc-pulse 1.2s ease-in-out infinite; }
+.fc-listen-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff6b35; animation: fc-pulse 1.2s ease-in-out infinite; }
 .fc-quote { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 7px 10px; background: var(--surface); border-left: 3px solid var(--ink-2, #6b7280); border-radius: 8px; font-size: 12px; color: var(--ink-2, #4b5563); }
 .fc-quote button { margin-left: auto; border: none; background: transparent; cursor: pointer; color: var(--ink-2, #6b7280); display: flex; }
 .fc-composer { border-top: 1px solid var(--line, #e5e7eb); background: var(--surface); padding: 8px 10px 10px; }
 .fc-tools { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; min-height: 18px; }
 .fc-tool { border: none; background: transparent; color: var(--ink-2, #4b5563); width: 28px; height: 28px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .fc-tool:hover, .fc-tool.listening { background: var(--brand-soft, #f2f0ff); color: var(--brand, #ff6b35); }
-.fc-tool.listening { color: #7b3ff2; }
+.fc-tool.listening { color: #ff6b35; }
 .fc-tool.listening { animation: fc-pulse 1.4s ease-in-out infinite; }
 .fc-attach-tip { font-size: 11px; color: var(--ink-2, #6b7280); }
 .fc-input-row { display: flex; gap: 8px; }

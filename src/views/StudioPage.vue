@@ -1682,8 +1682,8 @@ onBeforeUnmount(() => {
   border-radius: inherit; padding: 1.5px;
   background: conic-gradient(
     from var(--sel-angle),
-    rgba(139, 92, 246, 0.25), var(--primary) 22%, #c4b5fd 38%,
-    var(--primary) 58%, rgba(139, 92, 246, 0.25) 80%, rgba(139, 92, 246, 0.25)
+    rgba(255, 107, 53, 0.25), var(--primary) 22%, #ffd0b3 38%,
+    var(--primary) 58%, rgba(255, 107, 53, 0.25) 80%, rgba(255, 107, 53, 0.25)
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;

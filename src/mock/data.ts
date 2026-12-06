@@ -226,5 +226,5 @@ export function buildQaSessions(notes: ClassNote[]): Session[] {
 export const currentUser = {
   name: '林小智',
   email: 'linxz@zhiyuan.ai',
-  color: '#5645d4',
+  color: '#ff6b35',
 }

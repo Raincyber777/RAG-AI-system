@@ -285,7 +285,7 @@ async function updatePassword() {
             <div v-if="!phone.changing" class="locked-row">
               <div class="secret-wrap flex-1">
                 <input
-                  class="input input-locked" :value="showPhone ? userProfile.phone : userProfile.phone.replace(/./g, '·')"
+                  class="input input-locked" :value="showPhone ? userProfile.phone : (userProfile.phone || '').replace(/./g, '·')"
                   readonly aria-label="当前手机号（点眼睛查看）"
                 />
                 <button type="button" class="eye-btn" :aria-label="showPhone ? '隐藏手机号' : '显示手机号'" @click="showPhone = !showPhone">
