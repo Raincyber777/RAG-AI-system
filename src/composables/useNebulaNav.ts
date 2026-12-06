@@ -30,6 +30,11 @@ const COL_STAR = 0xe8e8e8
 const COL_NODE = 0xff6b35
 const LINE_THRESHOLD = 32
 
+/** 性能参数：DPR 封顶 / 待机 30fps 分级（飞行期间全帧率）/ 自动降级阈值 */
+const DPR_CAP = 1.5
+const FRAME_MS = 1000 / 30
+const DEGRADE = { sampleFrames: 30, thresholdMs: 33, warmupMs: 3000, pixelRatio: 1 }
+
 const HOME_POS = new THREE.Vector3(0, 25, 110)
 const HOME_LOOK = new THREE.Vector3(0, 6, 0)
 const INTRO_MS = 1500
@@ -81,7 +86,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const reduced = () => opts.reducedMotion?.() ?? window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP))
   renderer.setSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight)
   renderer.setClearColor(BG, 1)
   host.appendChild(renderer.domElement)
@@ -98,7 +103,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   scene.add(nebulaGroup)
 
   /* ---------- 点着色器：逐点尺寸 + 逐点颜色 + 呼吸 + 整体淡入 ---------- */
-  const dpr = Math.min(window.devicePixelRatio, 2)
+  const dpr = Math.min(window.devicePixelRatio || 1, DPR_CAP)
   const starVertex = `
       attribute float aSize;
       attribute float aOffset;
@@ -146,8 +151,8 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     })
   }
 
-  /* ---------- 均匀散布点网：260 装饰点 + 4 功能节点同一点集 ---------- */
-  const decorCount = isMobile ? 130 : 260
+  /* ---------- 均匀散布点网：装饰点按屏幕面积自适应（130~260，密度对齐旧固定值）+ 4 功能节点 ---------- */
+  const decorCount = Math.round(Math.min(260, Math.max(130, (window.innerWidth * window.innerHeight) / 6000)))
   const totalCount = decorCount + nodes.length
   const starGeo = new THREE.BufferGeometry()
   const targetPositions = new Float32Array(totalCount * 3)
@@ -365,6 +370,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const composer = new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene, camera))
   const bokeh = new BokehPass(scene, camera, { focus: 110, aperture: 0.00015, maxblur: 0.008 })
+  // 景深保留（视觉一致）；自动降级模式触发时才关闭
   composer.addPass(bokeh)
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(host.clientWidth || 1, host.clientHeight || 1),
@@ -631,8 +637,33 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
   }
 
+  /* ---------- 页面不可见暂停 + 帧率分级 + 自动降级 ---------- */
+  let hidden = false
+  const onVisibility = () => {
+    hidden = document.hidden
+    if (!hidden) clock.getDelta() // 冲掉恢复时的时钟跳变，避免相位突进
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+
+  let lastRender = 0
+  let degraded = false
+  const renderSamples: number[] = []
+  function degrade() {
+    degraded = true
+    bokeh.enabled = false // 低端机先砍最贵的景深
+    renderer.setPixelRatio(DEGRADE.pixelRatio)
+    composer.setPixelRatio(DEGRADE.pixelRatio)
+    composer.setSize(host.clientWidth || 1, host.clientHeight || 1)
+  }
+
   const loop = () => {
     raf = requestAnimationFrame(loop)
+    if (hidden) return
+    const now = performance.now()
+    // 帧率分级：飞行/进站转场期间全帧率，其余 30fps（星域动作缓慢，视觉无差）
+    const uncapped = !introDone || flight !== null || mode === 'flying'
+    if (!uncapped && now - lastRender < FRAME_MS - 1) return
+    lastRender = now
     frame++
     let flightP = 0
     const t = clock.getElapsedTime()
@@ -740,7 +771,17 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       ;(rig.glow.material as THREE.SpriteMaterial).opacity = (0.6 + Math.sin(frozen * spd) * 0.2) * glowOpMul
     }
 
+    const tRender = performance.now()
     composer.render()
+    // 自动降级：预热后采样渲染耗时，连续 30 帧均值超阈值则降画质（一次性，不回弹）
+    if (introDone && mode !== 'flying' && now - introStart > DEGRADE.warmupMs) {
+      renderSamples.push(performance.now() - tRender)
+      if (renderSamples.length > DEGRADE.sampleFrames) renderSamples.shift()
+      if (!degraded && renderSamples.length === DEGRADE.sampleFrames) {
+        const avg = renderSamples.reduce((a, b) => a + b, 0) / renderSamples.length
+        if (avg > DEGRADE.thresholdMs) degrade()
+      }
+    }
     // 拖拽期间隔帧更新标签，进一步降低抖动
     if (!(drag.on && frame % 2 !== 0)) updateLabels()
   }
@@ -749,6 +790,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   function dispose() {
     cancelAnimationFrame(raf)
     cancelAnimationFrame(pulseRaf)
+    document.removeEventListener('visibilitychange', onVisibility)
     ro.disconnect()
     host.removeEventListener('pointerdown', onPointerDown)
     host.removeEventListener('pointermove', onPointerMove)
