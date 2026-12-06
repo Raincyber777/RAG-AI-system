@@ -27,7 +27,7 @@ const pieEmpty = computed(() => !chartsData.value || chartsData.value.materials.
 const barEmpty = computed(() => !chartsData.value || !chartsData.value.top_points.length)
 const cloudEmpty = computed(() => !chartsData.value || !chartsData.value.cloud.length)
 
-const NOTION_PALETTE = ['#5645d4', '#7b3ff2', '#0075de', '#2a9d99', '#dd5b00', '#ff64c8']
+const NOTION_PALETTE = ['#ff6b35', '#a78bfa', '#5cb1ff', '#3cc4c0', '#ffb489', '#ff64c8']
 
 // 词云：字号按命中次数在 13~28px 线性缩放，颜色循环主题色板
 const cloudWords = computed(() => {
@@ -68,8 +68,8 @@ function applyCharts(d: DashboardCharts) {
         data: d.daily.map((p) => p.count),
         smooth: true,
         symbolSize: 7,
-        lineStyle: { width: 3, color: '#5645d4' },
-        itemStyle: { color: '#5645d4' },
+        lineStyle: { width: 3, color: '#ff6b35' },
+        itemStyle: { color: '#ff6b35' },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(86,69,212,0.25)' },
@@ -90,7 +90,7 @@ function applyCharts(d: DashboardCharts) {
         type: 'pie',
         radius: ['52%', '74%'],
         center: ['50%', '44%'],
-        itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 6 },
+        itemStyle: { borderColor: '#121216', borderWidth: 2, borderRadius: 6 },
         label: { show: false },
         data: d.materials.filter((m) => m.value > 0),
       },
@@ -115,7 +115,7 @@ function applyCharts(d: DashboardCharts) {
         type: 'bar',
         data: d.top_points.map((p) => p.count),
         barWidth: 14,
-        itemStyle: { borderRadius: 7, color: '#5645d4' },
+        itemStyle: { borderRadius: 7, color: '#ff6b35' },
         showBackground: true,
         backgroundStyle: { color: '#ede9e4', borderRadius: 7 },
       },

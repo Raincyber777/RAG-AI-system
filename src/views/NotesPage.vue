@@ -451,7 +451,7 @@ async function retryNote(n: ClassNote) {
   padding: 6px; border-radius: var(--radius-sm); display: flex; cursor: pointer;
 }
 .icon-btn:hover { background: var(--surface); color: var(--ink); }
-.icon-btn.danger:hover { color: var(--error); background: #fdecec; }
+.icon-btn.danger:hover { color: var(--error); background: rgba(255, 107, 107, 0.12); }
 .ml-auto { margin-left: auto; }
 
 .empty-state { text-align: center; padding: 72px 20px; color: var(--slate); }
@@ -511,11 +511,11 @@ async function retryNote(n: ClassNote) {
 </style>
 
 /* 分页与批量操作 */
-.batch-bar { display: flex; align-items: center; gap: 10px; background: var(--brand-soft, #f2f0ff); border: 1px solid var(--brand, #5645d4); border-radius: 12px; padding: 10px 16px; margin-bottom: 14px; flex-wrap: wrap; }
+.batch-bar { display: flex; align-items: center; gap: 10px; background: var(--brand-soft, #f2f0ff); border: 1px solid var(--brand, #ff6b35); border-radius: 12px; padding: 10px 16px; margin-bottom: 14px; flex-wrap: wrap; }
 .batch-count { font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); margin-right: 4px; }
 .pager-bar { display: flex; justify-content: center; margin-top: 22px; }
 .note-card { position: relative; }
-.note-card.selected { border-color: var(--brand, #5645d4); box-shadow: 0 0 0 1.5px var(--brand, #5645d4) inset; }
+.note-card.selected { border-color: var(--brand, #ff6b35); box-shadow: 0 0 0 1.5px var(--brand, #ff6b35) inset; }
 .nc-check { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; }
-.nc-check input { width: 17px; height: 17px; accent-color: var(--brand, #5645d4); cursor: pointer; }
+.nc-check input { width: 17px; height: 17px; accent-color: var(--brand, #ff6b35); cursor: pointer; }
 

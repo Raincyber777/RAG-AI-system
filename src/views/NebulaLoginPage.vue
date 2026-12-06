@@ -13,7 +13,7 @@ import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { useNebulaNav, easeInOutCubic } from '@/composables/useNebulaNav'
 import { login as authLogin, register as authRegister } from '@/store/auth'
-import { beginWarp, flashWarp, fadeWarp, WARP_USER, WARP_ADMIN } from '@/state/spaceWarp'
+import { beginEnter, settleWarp, WARP_PARAMS } from '@/state/spaceWarp'
 import { authApi, faqApi, type CodeChannel } from '@/api'
 import { ApiError } from '@/api/http'
 import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
@@ -76,6 +76,7 @@ const regExpectedCode = ref('')
 const loginVerified = computed(() => loginCaptchaInput.value.trim().toUpperCase() === loginExpectedCode.value)
 const regVerified = computed(() => regCaptchaInput.value.trim().toUpperCase() === regExpectedCode.value)
 const flying = ref(false)
+const leaving = ref(false)
 const agree = ref(false)
 const policyDoc = ref<PolicyDoc | null>(null)
 
@@ -331,20 +332,18 @@ async function submitLogin() {
       if (isAdminRole) window.location.href = '/admin/welcome?sso=1'
       else router.replace('/studio')
     }
-    const loginNodeDef = NAV_NODES.find((n) => n.name === 'login')
-    const diving = !reduced && !!loginNodeDef && nav?.diveNode(loginNodeDef, 950, () => {
-      flashWarp()
-      window.setTimeout(() => {
-        finish()
-        fadeWarp()
-      }, 130)
-    })
-    if (!diving) {
+    if (reduced) {
       finish()
       return
     }
-    beginWarp(isAdminRole ? WARP_ADMIN : WARP_USER)
-    flying.value = true
+    // 安静转场：登录页内容淡出（星域保留）→ 暗纱交叉 → 路由切换 → 沉淀
+    leaving.value = true
+    beginEnter()
+    nav?.pulseStars()
+    window.setTimeout(() => {
+      finish()
+      settleWarp()
+    }, WARP_PARAMS.crossMs + 20)
   } catch (e) {
     const msg = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
     // 未注册账号：弹提示窗引导去注册（后端 400 detail 含「尚未注册」关键字兜底）
@@ -434,19 +433,17 @@ async function submitRegister() {
       closeBubble(false)
       router.replace('/studio')
     }
-    const regDiving = !regReduced && nav?.diveNode(NAV_NODES.find((n) => n.name === 'login')!, 950, () => {
-      flashWarp()
-      window.setTimeout(() => {
-        regFinish()
-        fadeWarp()
-      }, 130)
-    })
-    if (!regDiving) {
+    if (regReduced) {
       regFinish()
       return
     }
-    beginWarp(WARP_USER)
-    flying.value = true
+    leaving.value = true
+    beginEnter()
+    nav?.pulseStars()
+    window.setTimeout(() => {
+      regFinish()
+      settleWarp()
+    }, WARP_PARAMS.crossMs + 20)
   } catch (e) {
     authError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
   } finally {
@@ -539,7 +536,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="nebula-page" :class="{ 'is-flying': flying }">
+  <div class="nebula-page" :class="{ 'is-flying': flying, leaving: leaving }">
     <div ref="host" class="nv-host"></div>
     <div class="nv-vignette"></div>
 
@@ -831,6 +828,13 @@ onBeforeUnmount(() => {
 <style scoped>
 .nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #0a0a0b; animation: nebula-page-in 0.45s ease both; }
 @keyframes nebula-page-in { from { opacity: 0; } to { opacity: 1; } }
+/* 进站转场：页面内容淡出让位给星域（canvas 星点保留），配合暗纱交叉 */
+.nebula-page.leaving .hero-title,
+.nebula-page.leaving .nv-panel,
+.nebula-page.leaving .bubble-anchor,
+.nebula-page.leaving .nv-fab {
+  opacity: 0.1; transition: opacity 0.32s ease; pointer-events: none;
+}
 .nv-host { position: absolute; inset: 0; }
 .nv-vignette {
   position: fixed; inset: 0; z-index: 3; pointer-events: none;

@@ -651,7 +651,7 @@ onBeforeUnmount(() => {
                   <div class="text-caption">生成于 {{ fmtTime(selectedPlan.created_at) }}</div>
                 </div>
                 <div class="plan-head-right">
-                  <el-progress type="dashboard" :percentage="planProgress(selectedPlan)" :width="56" :stroke-width="7" color="#5645d4" />
+                  <el-progress type="dashboard" :percentage="planProgress(selectedPlan)" :width="56" :stroke-width="7" color="#ff6b35" />
                   <button class="plan-del" type="button" aria-label="删除计划" @click="removePlan(selectedPlan.id)">
                     <AppIcon name="trash" :size="16" />
                     删除
@@ -691,7 +691,7 @@ onBeforeUnmount(() => {
                 <div class="text-caption">{{ fmtTime(plan.created_at) }} · {{ plan.days.length }} 个阶段</div>
               </div>
               <div class="plan-row-side">
-                <el-progress :percentage="planProgress(plan)" :stroke-width="9" color="#5645d4" style="width: 170px" />
+                <el-progress :percentage="planProgress(plan)" :stroke-width="9" color="#ff6b35" style="width: 170px" />
                 <button class="plan-del" type="button" aria-label="删除计划" @click.stop="removePlan(plan.id)">
                   <AppIcon name="trash" :size="15" />
                 </button>
@@ -773,8 +773,8 @@ onBeforeUnmount(() => {
 .study-head { margin-bottom: 20px; padding-bottom: 6px; }
 .study-tabs { display: flex; gap: 8px; margin-top: 18px; background: var(--bg-soft, #f7f7f5); padding: 6px; border-radius: 14px; width: fit-content; }
 .study-tab { display: flex; align-items: center; gap: 7px; border: none; background: transparent; padding: 10px 24px; border-radius: 11px; font-size: 14.5px; font-weight: 600; color: var(--ink-2, #4b5563); cursor: pointer; transition: all 0.18s ease; }
-.study-tab:hover { color: var(--brand, #5645d4); }
-.study-tab.active { background: #fff; color: var(--brand, #5645d4); box-shadow: 0 2px 8px rgba(17, 24, 39, 0.08); }
+.study-tab:hover { color: var(--brand, #ff6b35); }
+.study-tab.active { background: var(--surface); color: var(--brand, #ff6b35); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
 .tab-panel { margin: 0; }
 .tab-fade-enter-active, .tab-fade-leave-active { transition: opacity 0.22s ease, transform 0.22s ease; }
 .tab-fade-enter-from, .tab-fade-leave-to { opacity: 0; transform: translateY(10px); }
@@ -790,7 +790,7 @@ onBeforeUnmount(() => {
 .grid-cell-input:focus, .grid-head-input:focus { background: var(--brand-soft, #f2f0ff); }
 .grid-del { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: none; border-radius: 6px; background: transparent; color: var(--ink-2, #9ca3af); font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
 .grid-table th:hover .grid-del, .grid-table td:hover .grid-del { opacity: 1; }
-.grid-del:hover { background: var(--danger-soft, #fee2e2); color: var(--danger, #dc2626); }
+.grid-del:hover { background: var(--danger-soft, rgba(255, 107, 107, 0.12)); color: var(--danger, #dc2626); }
 .grid-corner { width: 26px; background: var(--bg-soft, #f7f7f5); }
 .grid-row-del { width: 26px; text-align: center; background: var(--bg-soft, #f7f7f5); }
 .grid-row-del .grid-del { position: static; opacity: 1; }
@@ -808,15 +808,15 @@ onBeforeUnmount(() => {
 .mini-bar-row { display: flex; align-items: center; gap: 10px; }
 .mini-bar-name { width: 110px; font-size: 12px; color: var(--ink-2, #374151); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mini-bar-track { flex: 1; height: 10px; background: var(--bg-soft, #f3f4f6); border-radius: 5px; overflow: hidden; }
-.mini-bar-fill { height: 100%; background: var(--brand, #5645d4); border-radius: 5px; }
+.mini-bar-fill { height: 100%; background: var(--brand, #ff6b35); border-radius: 5px; }
 .mini-bar-num { width: 26px; font-size: 12px; color: var(--ink-2, #6b7280); }
 .plan-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 14px 18px; margin-bottom: 12px; cursor: pointer; transition: all 0.15s ease; }
-.plan-row:hover { border-color: var(--brand, #5645d4); box-shadow: 0 4px 14px rgba(17, 24, 39, 0.06); }
+.plan-row:hover { border-color: var(--brand, #ff6b35); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35); }
 .plan-row-main { min-width: 0; }
 .plan-summary { font-size: 15px; font-weight: 700; }
 .plan-row-side { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-.plan-del { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #e5e7eb); background: #fff; color: var(--danger, #dc2626); border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
-.plan-del:hover { background: var(--danger-soft, #fee2e2); border-color: var(--danger, #dc2626); }
+.plan-del { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #e5e7eb); background: var(--surface); color: var(--danger, #dc2626); border-radius: 10px; padding: 8px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.plan-del:hover { background: var(--danger-soft, rgba(255, 107, 107, 0.12)); border-color: var(--danger, #dc2626); }
 .plan-card { border: 1px solid var(--line, #e5e7eb); border-radius: 14px; padding: 16px 18px; margin-top: 12px; }
 .plan-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; margin-bottom: 12px; }
 .plan-summary { font-size: 16px; font-weight: 700; }
@@ -824,10 +824,10 @@ onBeforeUnmount(() => {
 .plan-days { display: flex; flex-direction: column; gap: 12px; }
 .plan-day { background: var(--bg-soft, #f8fafc); border-radius: 12px; padding: 11px 14px; }
 .plan-day-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; flex-wrap: wrap; }
-.plan-day-label { font-size: 13px; font-weight: 800; color: var(--brand, #5645d4); white-space: nowrap; }
+.plan-day-label { font-size: 13px; font-weight: 800; color: var(--brand, #ff6b35); white-space: nowrap; }
 .plan-day-theme { font-size: 13px; font-weight: 600; }
 .plan-task { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; cursor: pointer; }
-.plan-task input { margin-top: 3px; accent-color: var(--brand, #5645d4); }
+.plan-task input { margin-top: 3px; accent-color: var(--brand, #ff6b35); }
 .plan-task-text { font-size: 13px; line-height: 1.5; }
 .plan-task.done .plan-task-text { text-decoration: line-through; opacity: 0.55; }
 .plan-task-min, .plan-task-ref { font-style: normal; font-size: 11px; color: var(--ink-2, #6b7280); margin-left: 6px; }
@@ -846,7 +846,7 @@ onBeforeUnmount(() => {
 :deep(.el-select__wrapper),
 :deep(.el-input__wrapper),
 :deep(.el-date-editor.el-input__wrapper) {
-  background: #fff;
+  background: var(--surface);
   box-shadow: 0 0 0 1px var(--line, #dcdfe6) inset !important;
   border: none !important;
   outline: none !important;

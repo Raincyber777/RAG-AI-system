@@ -13,7 +13,6 @@ import AuthModal from '@/components/AuthModal.vue'
 import GuestHintModal from '@/components/GuestHintModal.vue'
 import { userProfile } from '@/store/study'
 import { isGuest, role, logout as authLogout, showGuestHint, buildAdminSsoUrl } from '@/store/auth'
-import { rampWarp, WARP_ADMIN } from '@/state/spaceWarp'
 import { refreshUnread, unreadCount } from '@/store/notice'
 import LogoMark from '@/components/LogoMark.vue'
 import FloatingChat from '@/components/FloatingChat.vue'
@@ -21,6 +20,11 @@ import FloatingChat from '@/components/FloatingChat.vue'
 const router = useRouter()
 const route = useRoute()
 const sidebarOpen = ref(false)
+import StarfieldCanvas from '@/components/StarfieldCanvas.vue'
+import { WARP_PARAMS, dimJump, recentlyWarped } from '@/state/spaceWarp'
+const starfieldRef = ref<InstanceType<typeof StarfieldCanvas> | null>(null)
+const shellEnter = recentlyWarped() || route.query.sso === '1'
+const shellExiting = ref(false)
 
 const navs = [
   { path: '/studio', icon: 'file', label: '课堂纪要' },
@@ -44,6 +48,10 @@ function badgeText(n: number) {
 onMounted(() => {
   if (!isGuest.value) void refreshUnread()
 })
+// 从管理端切回：星域短暂增强后沉淀
+onMounted(() => {
+  if (route.query.sso === '1') starfieldRef.value?.boost()
+})
 watch(isGuest, (g, old) => {
   if (old && !g) void refreshUnread()
 })
@@ -56,17 +64,21 @@ function goSettings() {
 const showLogoutConfirm = ref(false)
 function handleLogout() {
   showLogoutConfirm.value = false
-  authLogout()
-  router.push('/login')
+  // 退出：工作台淡出并轻微下移，随后回登录页（星域重新浮现），禁止瞬间跳回
+  shellExiting.value = true
+  window.setTimeout(() => {
+    authLogout()
+    router.push('/login')
+  }, WARP_PARAMS.exitDuration - 100)
 }
 
 /** 返回管理端（管理员 / 超级管理员）：携带登录态 SSO 跳回管理端工作台 */
 function backToAdmin() {
   sidebarOpen.value = false
-  rampWarp(WARP_ADMIN)
+  dimJump()
   window.setTimeout(() => {
     window.location.href = buildAdminSsoUrl()
-  }, 420)
+  }, WARP_PARAMS.jumpDelayMs)
 }
 
 /* ---------- 游客模式守卫：拦截主内容区的交互，统一弹出登录 ---------- */
@@ -106,11 +118,14 @@ function guestDrop(e: DragEvent) {
 <template>
   <div
     class="shell"
+    :class="{ 'shell-enter': shellEnter, exiting: shellExiting }"
+    :style="{ '--page-offset': WARP_PARAMS.pageEnterOffset + 'px', '--stagger-main': WARP_PARAMS.staggerDelay[2] + 'ms', '--enter-x': route.query.sso === '1' ? '12px' : '0px' }"
     @click.capture="guestClick"
     @mousedown.capture="guestMouseDown"
     @dragover.capture="guestDragOver"
     @drop.capture="guestDrop"
   >
+    <StarfieldCanvas ref="starfieldRef" />
     <!-- 移动端顶栏 -->
     <header class="mobile-topbar" data-guest-allow>
       <button class="btn-ghost btn" @click="sidebarOpen = !sidebarOpen"><AppIcon name="menu" /></button>
@@ -222,6 +237,28 @@ function guestDrop(e: DragEvent) {
 
 <style scoped>
 .shell { display: flex; height: 100%; background: var(--surface-soft); }
+/* 进站入场：侧栏/顶栏/主内容 0/40/80ms stagger，上移淡入 */
+.shell-enter .sidebar { animation: shell-in 0.42s ease both; animation-delay: 0ms; }
+.shell-enter .mobile-topbar { animation: shell-in 0.42s ease both; animation-delay: var(--stagger-main, 80ms); }
+.shell-enter .content { animation: shell-in 0.42s ease both; animation-delay: var(--stagger-main, 80ms); }
+@keyframes shell-in {
+  from { opacity: 0; transform: translateY(var(--page-offset, 14px)); }
+  to { opacity: 1; transform: none; }
+}
+/* 退出：工作台淡出并轻微下移 */
+.shell.exiting .sidebar,
+.shell.exiting .content,
+.shell.exiting .mobile-topbar {
+  opacity: 0; transform: translateY(12px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+}
+/* 星域垫底：内容区抬到星域之上 */
+.sidebar, .content { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .shell-enter .sidebar, .shell-enter .mobile-topbar, .shell-enter .content { animation-duration: 0.25s; animation-delay: 0ms; }
+  .shell.exiting .sidebar, .shell.exiting .content, .shell.exiting .mobile-topbar { transition-duration: 0.15s; }
+}
 
 .mobile-topbar {
   display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 40;
@@ -248,7 +285,7 @@ function guestDrop(e: DragEvent) {
   color: var(--slate); font-size: 14px; font-weight: 500; transition: all 0.15s ease;
 }
 .nav-item:hover { background: var(--surface); color: var(--ink); }
-.nav-item.active { background: var(--tint-lavender); color: var(--brand-purple-800); }
+.nav-item.active { background: var(--tint-peach); color: var(--primary); }
 .nav-divider { height: 1px; background: var(--hairline-soft); margin: 8px 6px; }
 /* 新公告未读角标 */
 .nav-badge {
@@ -256,8 +293,8 @@ function guestDrop(e: DragEvent) {
   border-radius: 999px; background: var(--error); color: #fff;
   font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
 }
-.nav-admin { width: 100%; border: none; background: transparent; font-family: inherit; cursor: pointer; color: var(--brand-purple-800); }
-.nav-admin:hover { background: var(--tint-lavender); }
+.nav-admin { width: 100%; border: none; background: transparent; font-family: inherit; cursor: pointer; color: var(--primary); }
+.nav-admin:hover { background: var(--tint-peach); }
 
 .sidebar-footer { padding: 12px; border-top: 1px solid var(--hairline-soft); }
 /* 用户卡片可点击进入个人设置：负 margin 扩大热区且不改变外部布局 */

@@ -35,7 +35,6 @@ const HOME_LOOK = new THREE.Vector3(0, 6, 0)
 const INTRO_MS = 1500
 const easeOutExpo = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t))
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
-const easeInCubic = (t: number) => t * t * t
 /** 首尾减速：板块导航菜单跳转相机动画用 */
 export const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 type EaseFn = (t: number) => number
@@ -390,9 +389,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     toLook: THREE.Vector3
     rig: NodeRig | null
     ease: EaseFn
-    dive?: boolean
   } | null = null
-  let diveCb: (() => void) | null = null
   let lastInteract = performance.now()
   let uiLocked = false
 
@@ -470,28 +467,23 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     startFlight(rig, instant, duration, ease)
   }
 
-  /** 视角冲入节点（登录成功进站转场）：加速飞向节点本体，抵达时触发 onImpact */
-  function diveNode(def: NebulaNode, duration = 950, onImpact?: () => void) {
-    if (mode === 'flying') return false
-    const rig = rigs.find((r) => r.def.name === def.name)
-    if (!rig) return false
-    setHover(null)
-    const target = new THREE.Vector3()
-    rig.group.getWorldPosition(target)
-    mode = 'flying'
-    flight = {
-      t0: performance.now(),
-      dur: duration,
-      from: camera.position.clone(),
-      to: target,
-      fromLook: lookCur.clone(),
-      toLook: target.clone(),
-      rig: null,
-      ease: easeInCubic,
-      dive: true,
+  /** 登录进站：星点亮度轻脉冲（克制增强，350ms 自回归零，无爆闪） */
+  let pulseRaf = 0
+  function pulseStars() {
+    cancelAnimationFrame(pulseRaf)
+    const uBright = starMat.uniforms.uBright as THREE.IUniform<number>
+    const base = uBright.value
+    const t0 = performance.now()
+    const step = () => {
+      const p = (performance.now() - t0) / 350
+      if (p >= 1) {
+        uBright.value = base
+        return
+      }
+      uBright.value = base + 0.18 * Math.sin(p * Math.PI)
+      pulseRaf = requestAnimationFrame(step)
     }
-    diveCb = onImpact ?? null
-    return true
+    pulseRaf = requestAnimationFrame(step)
   }
 
   /** 节点世界坐标投影到屏幕像素 */
@@ -675,22 +667,15 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       const e = flight.ease(p)
       camera.position.lerpVectors(flight.from, flight.to, e)
       lookCur.lerpVectors(flight.fromLook, flight.toLook, e)
-      camera.fov = 70 + (flight.dive ? 26 : 15) * Math.sin(p * Math.PI)
+      camera.fov = 70 + 15 * Math.sin(p * Math.PI)
       camera.updateProjectionMatrix()
       camera.lookAt(lookCur)
       if (p >= 1) {
-        const wasDive = flight.dive === true
         const rig = flight.rig
         flight = null
         camera.fov = 70
         camera.updateProjectionMatrix()
-        if (wasDive) {
-          mode = 'overview'
-          focused = null
-          const cb = diveCb
-          diveCb = null
-          cb?.()
-        } else if (rig) {
+        if (rig) {
           mode = 'focused'
           focused = rig
           opts.onArrive(rig.def)
@@ -763,6 +748,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
 
   function dispose() {
     cancelAnimationFrame(raf)
+    cancelAnimationFrame(pulseRaf)
     ro.disconnect()
     host.removeEventListener('pointerdown', onPointerDown)
     host.removeEventListener('pointermove', onPointerMove)
@@ -792,5 +778,5 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelLayer.remove()
   }
 
-  return { focusNode, goOverview, diveNode, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
+  return { focusNode, goOverview, pulseStars, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
 }

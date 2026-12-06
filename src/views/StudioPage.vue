@@ -1537,9 +1537,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .page { padding: 28px 32px 48px; max-width: 1280px; width: 100%; margin: 0 auto; }
-.warp-enter { animation: warp-page-in 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) 0.3s both; }
+.warp-enter { animation: warp-page-in 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) var(--stagger-main, 80ms) both; }
 @keyframes warp-page-in {
-  from { opacity: 0; transform: translateY(16px); }
+  from { opacity: 0.25; transform: translateX(var(--enter-x, 0px)) translateY(var(--page-offset, 14px)); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1627,7 +1627,7 @@ onBeforeUnmount(() => {
   border: none; background: transparent; cursor: pointer;
   padding: 4px 8px; border-radius: var(--radius-sm); transition: all 0.15s ease;
 }
-.fl-clear:hover:not(:disabled) { background: #fdecec; color: var(--error); }
+.fl-clear:hover:not(:disabled) { background: rgba(255, 107, 107, 0.12); color: var(--error); }
 .fl-clear:disabled { opacity: 0.45; cursor: not-allowed; }
 .file-list {
   display: flex; gap: 8px; overflow-x: auto;
