@@ -11,51 +11,51 @@
   --brand-navy: #0a1530;
   --brand-navy-deep: #070f24;
   --brand-navy-mid: #1a2a52;
-  --link-blue: #5cb1ff;
+  --link-blue: #6fa8ff;
   --brand-orange: #ff6b35;
-  --brand-pink: #ff64c8;
-  --brand-purple: #ffb489;
-  --brand-purple-300: rgba(255, 107, 53, 0.35);
+  --brand-pink: #ff9ad2;
+  --brand-purple: #9fb2d9;
+  --brand-purple-300: rgba(255, 107, 53, 0.3);
   --brand-purple-800: #ffab7e;
-  --brand-teal: #3cc4c0;
-  --brand-green: #2fbf52;
-  --brand-yellow: #f5d75e;
+  --brand-teal: #6fc4c0;
+  --brand-green: #55d187;
+  --brand-yellow: #ffbe55;
   --brand-brown: #d8a45c;
 
   /* 卡片底色（暗色半透明） */
-  --tint-peach: rgba(255, 107, 53, 0.12);
-  --tint-rose: rgba(255, 100, 200, 0.1);
-  --tint-mint: rgba(46, 196, 98, 0.13);
-  --tint-lavender: rgba(255, 138, 76, 0.12);
-  --tint-sky: rgba(64, 156, 255, 0.13);
-  --tint-yellow: rgba(245, 215, 94, 0.11);
-  --tint-yellow-bold: rgba(245, 215, 94, 0.2);
-  --tint-cream: rgba(255, 255, 255, 0.05);
-  --tint-gray: rgba(255, 255, 255, 0.06);
+  --tint-peach: rgba(255, 107, 53, 0.13);
+  --tint-rose: rgba(255, 255, 255, 0.045);
+  --tint-mint: rgba(85, 209, 135, 0.1);
+  --tint-lavender: rgba(255, 107, 53, 0.13);
+  --tint-sky: rgba(255, 255, 255, 0.045);
+  --tint-yellow: rgba(255, 190, 85, 0.1);
+  --tint-yellow-bold: rgba(255, 190, 85, 0.18);
+  --tint-cream: rgba(255, 255, 255, 0.045);
+  --tint-gray: rgba(255, 255, 255, 0.045);
 
   /* 表面 */
-  --canvas: rgba(18, 18, 22, 0.92);
-  --surface: #18181d;
-  --surface-soft: #1e1e24;
+  --canvas: rgba(20, 26, 42, 0.82);
+  --surface: rgba(26, 33, 52, 0.85);
+  --surface-soft: rgba(30, 38, 58, 0.8);
   --hairline: rgba(255, 255, 255, 0.06);
   --hairline-soft: rgba(255, 255, 255, 0.05);
   --hairline-strong: rgba(255, 255, 255, 0.14);
 
   /* 文字 */
-  --ink-deep: #26262c;
-  --ink: #ededed;
-  --charcoal: #d6d5dc;
-  --slate: #a6a5b0;
-  --steel: #8b8a96;
-  --stone: #6b6a78;
-  --muted: #555460;
+  --ink-deep: rgba(30, 38, 58, 0.9);
+  --ink: #e9ecf5;
+  --charcoal: #c0c5d4;
+  --slate: #949ab0;
+  --steel: #7d8298;
+  --stone: #61667c;
+  --muted: #555a70;
   --on-dark: #ffffff;
   --on-dark-muted: #8b8a96;
 
   /* 语义色 */
-  --success: #2fbf52;
-  --warning: #ff8a4c;
-  --error: #ff6b6b;
+  --success: #55d187;
+  --warning: #ffbe55;
+  --error: #ff7a7a;
 
   /* 圆角 */
   --radius-xs: 4px;
@@ -66,9 +66,9 @@
   --radius-full: 9999px;
 
   /* 阴影 */
-  --shadow-card: rgba(0, 0, 0, 0.5) 0px 4px 16px 0px;
-  --shadow-mockup: rgba(0, 0, 0, 0.6) 0px 24px 48px -8px;
-  --shadow-modal: rgba(0, 0, 0, 0.55) 0px 16px 48px -8px;
+  --shadow-card: rgba(4, 8, 20, 0.45) 0px 4px 16px 0px;
+  --shadow-mockup: rgba(4, 8, 20, 0.55) 0px 24px 48px -8px;
+  --shadow-modal: rgba(4, 8, 20, 0.5) 0px 16px 48px -8px;
 
   /* 字体 */
   --font: 'Inter', 'PingFang SC', 'Microsoft YaHei', -apple-system, system-ui,
@@ -77,7 +77,7 @@
   /* 旧页面局部变量别名（各视图 var(--brand, ...) 等回退的统一接管点） */
   --brand: #ff6b35;
   --brand-soft: rgba(255, 107, 53, 0.12);
-  --bg-soft: #18181d;
+  --bg-soft: rgba(26, 33, 52, 0.85);
   --line: rgba(255, 255, 255, 0.06);
   --ink-2: #a6a5b0;
   --danger: #ff6b6b;
@@ -101,7 +101,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   color: var(--ink);
-  background: #0a0a0b;
+  background: #0b0f1c;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -287,7 +287,7 @@ input[type='range']::-webkit-slider-thumb {
 
 /* ---------- 弹窗 ---------- */
 .modal-mask {
-  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);
+  position: fixed; inset: 0; background: rgba(6, 10, 22, 0.62);
   display: flex; align-items: center; justify-content: center; z-index: 100;
   padding: 24px;
 }
@@ -321,8 +321,8 @@ input[type='range']::-webkit-slider-thumb {
 
 /* ---------- 滚动条 ---------- */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.26); }
+::-webkit-scrollbar-thumb { background: rgba(150, 165, 200, 0.25); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(150, 165, 200, 0.4); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 /* ---------- 通用动画 ---------- */
@@ -380,7 +380,7 @@ input[type='range']::-webkit-slider-thumb {
 .el-select__wrapper,
 .el-input__wrapper,
 .el-textarea__inner {
-  --el-bg-color: #1a1a20;
+  --el-bg-color: #1c2336;
   --el-text-color-regular: #ededed;
   --el-text-color-placeholder: #6b6a78;
   --el-border-color: rgba(255, 255, 255, 0.14);
@@ -397,17 +397,17 @@ input[type='range']::-webkit-slider-thumb {
 .el-select-dropdown,
 .el-picker__popper {
   --el-bg-color-overlay: #1a1a20;
-  background: #1a1a20; border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background: #1c2336; border: 1px solid rgba(255, 255, 255, 0.1) !important;
   color: #ededed;
 }
 .el-select-dropdown__item { color: #d6d5dc; }
 .el-select-dropdown__item.is-hovering { background: rgba(255, 255, 255, 0.06); }
 .el-select-dropdown__item.is-selected { color: #ff6b35; }
 .el-button {
-  --el-button-bg-color: #26262c;
+  --el-button-bg-color: rgba(30, 38, 58, 0.9);
   --el-button-border-color: rgba(255, 255, 255, 0.14);
   --el-button-text-color: #ededed;
-  --el-button-hover-bg-color: #2e2e35;
+  --el-button-hover-bg-color: rgba(38, 47, 72, 0.9);
   --el-button-hover-border-color: rgba(255, 255, 255, 0.24);
   --el-button-hover-text-color: #ffffff;
 }
@@ -420,8 +420,8 @@ input[type='range']::-webkit-slider-thumb {
   --el-button-hover-text-color: #fff;
 }
 .el-message-box, .el-dialog {
-  --el-dialog-bg-color: #1a1a20;
-  background: #1a1a20; border: 1px solid rgba(255, 255, 255, 0.1);
+  --el-dialog-bg-color: #1c2336;
+  background: #1c2336; border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .el-message-box__title, .el-message-box__content, .el-dialog__title {
   color: #ededed;
@@ -432,7 +432,7 @@ input[type='range']::-webkit-slider-thumb {
 
 /* ---------- 毛玻璃（壳层专用；性能降级时自动退化为实心底） ---------- */
 .glass {
-  background: rgba(16, 16, 18, 0.72);
+  background: rgba(18, 24, 40, 0.72);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
 }
 .perf-degraded .rail, .perf-degraded .cmd-bar, .perf-degraded .glass,

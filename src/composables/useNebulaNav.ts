@@ -29,7 +29,7 @@ export interface NebulaNavOptions {
   getScrollOffset?: () => number
 }
 
-const BG = 0x0a0a0b
+const BG = 0x0b0f1c
 const COL_STAR = 0xe8e8e8
 const COL_NODE = 0xff6b35
 const LINE_THRESHOLD = 32

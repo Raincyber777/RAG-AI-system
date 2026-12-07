@@ -245,7 +245,7 @@ function guestDrop(e: DragEvent) {
   position: fixed; left: 14px; top: 14px; bottom: 14px; width: 68px; z-index: 40;
   display: flex; flex-direction: column; overflow: hidden;
   border-radius: 20px;
-  background: rgba(16, 16, 18, 0.75);
+  background: rgba(18, 24, 40, 0.75);
   border: 1px solid rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
@@ -301,10 +301,10 @@ function guestDrop(e: DragEvent) {
   margin: 12px 18px 0; height: 52px; flex-shrink: 0;
   display: flex; align-items: center; gap: 14px; padding: 0 18px;
   border-radius: 15px;
-  background: rgba(16, 16, 18, 0.72);
+  background: rgba(18, 24, 40, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 12px 36px rgba(4, 8, 20, 0.35);
 }
 .cmd-menu { display: none; border: none; background: transparent; color: var(--slate); cursor: pointer; padding: 4px; }
 .cmd-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -317,7 +317,7 @@ function guestDrop(e: DragEvent) {
 .content {
   flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;
   margin: 12px 18px 18px; border-radius: 18px;
-  background: rgba(10, 10, 11, 0.55);
+  background: rgba(11, 15, 28, 0.55);
   border: 1px solid rgba(255, 255, 255, 0.04);
 }
 

@@ -1033,7 +1033,7 @@ void demo
 }
 .composer-box {
   position: relative;
-  background: rgba(16, 16, 18, 0.78);
+  background: rgba(18, 24, 40, 0.78);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-radius: 14px;
   display: flex; align-items: flex-end; gap: 8px;

@@ -13,9 +13,9 @@ import { isGuest } from '@/store/auth'
 
 // ---------- 指标卡（数值来自 /stats/summary/ 个人统计，未加载 / 加载失败时按 0 展示） ----------
 const metrics = ref([
-  { label: '课堂总数', value: '0', unit: '节', delta: '我的全部课堂纪要', tint: 'tint-sky', icon: 'book' },
-  { label: '累计追问', value: '0', unit: '次', delta: '全部课堂问答记录', tint: 'tint-lavender', icon: 'headphones' },
-  { label: '练习题量', value: '0', unit: '题', delta: '题库中的自创题总数', tint: 'tint-mint', icon: 'edit' },
+  { label: '课堂总数', value: '0', unit: '节', delta: '我的全部课堂纪要', tint: 'tint-peach', icon: 'book' },
+  { label: '累计追问', value: '0', unit: '次', delta: '全部课堂问答记录', tint: 'tint-peach', icon: 'headphones' },
+  { label: '练习题量', value: '0', unit: '题', delta: '题库中的自创题总数', tint: 'tint-peach', icon: 'edit' },
   { label: '错题记录', value: '0', unit: '题', delta: '错题本中的待巩固题目', tint: 'tint-peach', icon: 'flag' },
 ])
 
@@ -27,7 +27,7 @@ const pieEmpty = computed(() => !chartsData.value || chartsData.value.materials.
 const barEmpty = computed(() => !chartsData.value || !chartsData.value.top_points.length)
 const cloudEmpty = computed(() => !chartsData.value || !chartsData.value.cloud.length)
 
-const NOTION_PALETTE = ['#ff6b35', '#ffb489', '#5cb1ff', '#3cc4c0', '#ffb489', '#ff64c8']
+const NOTION_PALETTE = ['#ff8a5c', '#6fa8ff', '#55d187', '#ffbe55', '#9fb2d9', '#ff8a8a']
 
 // 词云：字号按命中次数在 13~28px 线性缩放，颜色循环主题色板
 const cloudWords = computed(() => {
