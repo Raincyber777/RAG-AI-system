@@ -4,7 +4,6 @@ import NebulaBackground from '@/components/NebulaBackground.vue'
 import FlipOverlay from '@/components/FlipOverlay.vue'
 import NebulaCursor from '@/components/NebulaCursor.vue'
 import SpaceWarpLayer from '@/components/SpaceWarpLayer.vue'
-import BrandTopline from '@/components/BrandTopline.vue'
 </script>
 
 <template>
@@ -14,7 +13,6 @@ import BrandTopline from '@/components/BrandTopline.vue'
     <component :is="Component" />
   </router-view>
   <SpaceWarpLayer />
-  <BrandTopline />
   <NebulaCursor />
 </template>
 

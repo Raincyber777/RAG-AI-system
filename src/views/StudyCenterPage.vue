@@ -784,8 +784,8 @@ onBeforeUnmount(() => {
 .grid-table { border-collapse: collapse; width: 100%; min-width: 760px; }
 .grid-table th, .grid-table td { border: 1px solid var(--line, #e5e7eb); padding: 0; position: relative; }
 .grid-head-cell { background: var(--bg-soft, #f7f7f5); }
-.grid-head-input { border: none; background: transparent; width: 100%; min-width: 160px; padding: 13px 16px; font-size: 14px; font-weight: 700; outline: none; }
-.grid-cell-input { border: none; background: transparent; width: 100%; min-width: 160px; padding: 12px 16px; font-size: 14px; outline: none; }
+.grid-head-input { border: none; background: transparent; width: 100%; min-width: 160px; padding: 13px 16px; font-size: 14px; font-weight: 700; color: var(--ink); outline: none; }
+.grid-cell-input { border: none; background: transparent; width: 100%; min-width: 160px; padding: 12px 16px; font-size: 14px; color: var(--ink); outline: none; }
 .grid-table td { height: 46px; }
 .grid-cell-input:focus, .grid-head-input:focus { background: var(--brand-soft, #f2f0ff); }
 .grid-del { position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; border: none; border-radius: 6px; background: transparent; color: var(--ink-2, #9ca3af); font-size: 15px; line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.12s; }
@@ -835,6 +835,34 @@ onBeforeUnmount(() => {
 .mt-sm { margin-top: 12px; }
 .field-hint { font-size: 12px; color: var(--ink-2, #6b7280); margin-top: 8px; }
 .field-hint.error { color: var(--danger, #dc2626); }
+
+/* EP 控件暗色适配：单环（默认白环 / 聚焦橙环），压制 EP 自带白底与双层框 */
+:deep(.el-select__wrapper),
+:deep(.el-input__wrapper),
+:deep(.el-date-editor.el-input__wrapper) {
+  --el-fill-color-blank: transparent;
+  --el-input-bg-color: transparent;
+  --el-text-color-regular: var(--ink);
+  color: var(--ink);
+  background: transparent !important;
+  border: none !important;
+  outline: none !important;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14) inset !important;
+}
+:deep(.el-select__wrapper.is-focused),
+:deep(.el-select__wrapper.is-focused:hover),
+:deep(.el-input__wrapper.is-focus),
+:deep(.el-date-editor.el-input__wrapper.is-focus) {
+  box-shadow: 0 0 0 1px var(--primary) inset !important;
+}
+:deep(.el-select__wrapper:hover:not(.is-focused)),
+:deep(.el-input__wrapper:hover:not(.is-focus)) {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28) inset !important;
+}
+:deep(.el-input__inner) {
+  color: var(--ink);
+}
 .duration-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2, #374151); }
 .gen-actions { display: flex; gap: 10px; margin-top: 16px; }
 .gen-btn { flex: 1; padding: 12px; font-size: 15px; }
@@ -842,23 +870,3 @@ onBeforeUnmount(() => {
 .mb-sm { margin-bottom: 12px; }
 </style>
 
-/* EP 控件边框定点清除：压掉紫色残留（外环+内环双层），统一灰默认/蓝聚焦 */
-:deep(.el-select__wrapper),
-:deep(.el-input__wrapper),
-:deep(.el-date-editor.el-input__wrapper) {
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--line, #dcdfe6) inset !important;
-  border: none !important;
-  outline: none !important;
-  border-radius: 10px;
-}
-:deep(.el-select__wrapper.is-focused),
-:deep(.el-select__wrapper.is-focused:hover),
-:deep(.el-input__wrapper.is-focus),
-:deep(.el-date-editor.el-input__wrapper.is-focus) {
-  box-shadow: 0 0 0 1px #409eff inset !important;
-}
-:deep(.el-select__wrapper:hover:not(.is-focused)),
-:deep(.el-input__wrapper:hover:not(.is-focus)) {
-  box-shadow: 0 0 0 1px var(--ink-2, #c0c4cc) inset !important;
-}

@@ -251,8 +251,8 @@ onBeforeUnmount(() => {
 .metric-card { border-radius: var(--radius-lg); padding: 20px; transition: all 0.15s ease; }
 .metric-icon {
   width: 40px; height: 40px; border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.65); display: flex; align-items: center; justify-content: center;
-  color: var(--charcoal); margin-bottom: 14px;
+  background: rgba(255, 255, 255, 0.12); display: flex; align-items: center; justify-content: center;
+  color: #ffab7e; margin-bottom: 14px;
 }
 .metric-num { font-size: 30px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
 .metric-unit { font-size: 13px; font-weight: 500; margin-left: 4px; color: var(--slate); }
