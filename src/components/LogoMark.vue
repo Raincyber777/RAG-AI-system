@@ -31,7 +31,7 @@ const uid = Math.random().toString(36).slice(2, 8)
 
     <!-- 深空方砖（带一点顶缘高光描边） -->
     <rect x="1" y="1" width="30" height="30" rx="9" :fill="`url(#lm-tile-${uid})`" />
-    <rect x="1.5" y="1.5" width="29" height="29" rx="8.5" stroke="#ff6b35" stroke-opacity="0.22" />
+    <rect x="1.5" y="1.5" width="29" height="29" rx="8.5" stroke="var(--accent)" stroke-opacity="0.22" />
 
     <!-- 主星：缓呼吸缩放 -->
     <path

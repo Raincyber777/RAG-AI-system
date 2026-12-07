@@ -9,14 +9,25 @@ import { useRoute } from 'vue-router'
 import { useNebulaNav } from '@/composables/useNebulaNav'
 import { NAV_NODES } from '@/config/nebulaNav'
 import { getNebulaHandlers, setNebulaApi, setScrollOffset, getScrollOffset } from '@/state/nebulaService'
+import { theme, type Theme } from '@/utils/theme'
 import { VIEW_ANCHORS } from '@/config/nebulaNav'
 
 const route = useRoute()
 const host = ref<HTMLElement | null>(null)
 const isLogin = computed(() => route.path === '/login')
-const opacity = computed(() => (isLogin.value ? 1 : 0.4))
+const opacity = computed(() => {
+  if (isLogin.value) return 1
+  void theme.value // 主题切换时重算
+  const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--star-opacity'))
+  return isNaN(v) ? 0.28 : v
+})
 
 let inst: ReturnType<typeof useNebulaNav> | null = null
+
+// 主题切换：星域换色（装饰点灰化/连线暗化/雾色跟随）
+watch(theme, (t) => {
+  inst?.applyTheme(t as Theme)
+})
 
 // 路由切换 = 相机飞往该功能的星域锚点（同一 3D 空间内移动）
 watch(() => route.path, (p) => {
@@ -28,6 +39,7 @@ watch(() => route.path, (p) => {
 watch(isLogin, (v) => {
   if (!inst) return
   inst.setDensity(1) // 工作区星域是主角：全量粒子
+  inst.setSpaceMode(v) // 工作区=纹理模式（透明清屏），登录页=完整深空
   inst.setUiLocked(false)
   // 退出回登录页（无 node 参数时）：相机回总览漂移
   if (v && !route.query.node) inst.goOverview()
@@ -45,6 +57,7 @@ onMounted(() => {
     isAuthed: () => getNebulaHandlers()?.isAuthed?.() ?? false,
     getScrollOffset: () => getScrollOffset(),
   })
+  inst.applyTheme(theme.value as Theme)
   setNebulaApi({
     focusNode: (node, instant, duration, ease) => inst?.focusNode(node, instant, duration, ease),
     goOverview: (instant) => inst?.goOverview(instant),

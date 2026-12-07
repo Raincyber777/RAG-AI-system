@@ -823,7 +823,7 @@ onBeforeUnmount(() => {
 </style>
 
 <style scoped>
-.nebula-page { position: relative; z-index: 1; width: 100vw; height: 100vh; overflow: hidden; background: transparent; pointer-events: none; animation: nebula-page-in 0.45s ease both; }
+.nebula-page { position: relative; z-index: 1; width: 100vw; height: 100vh; overflow: hidden; background: transparent; pointer-events: none; --accent: #ff6b35; animation: nebula-page-in 0.45s ease both; }
 @keyframes nebula-page-in { from { opacity: 0; } to { opacity: 1; } }
 /* 进站转场：页面内容淡出让位给星域（canvas 星点保留），配合暗纱交叉 */
 .nebula-page.leaving .hero-title,
@@ -869,7 +869,7 @@ onBeforeUnmount(() => {
 .text-en {
   position: absolute; inset: 0;
   font-family: 'Orbitron', 'YouSheBiaoTiHei', sans-serif; font-weight: 900; letter-spacing: 0.08em;
-  background: linear-gradient(100deg, #ff6b35 0%, #ff8c5a 20%, #ffd5c2 45%, #ff6b35 55%, #ff6b35 100%);
+  background: linear-gradient(100deg, var(--accent) 0%, #ff8c5a 20%, #ffd5c2 45%, var(--accent) 55%, var(--accent) 100%);
   background-size: 250% auto;
   -webkit-background-clip: text; background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -892,11 +892,11 @@ onBeforeUnmount(() => {
 .hero-cta {
   pointer-events: auto; position: relative; z-index: 0; overflow: hidden;
   margin-top: 56px; background: transparent; border: 1.5px solid rgba(255, 107, 53, 0.5); border-radius: 2px;
-  color: #ff6b35; letter-spacing: 0.3em; padding: 22px 80px; font-size: 18px; font-weight: 600;
+  color: var(--accent); letter-spacing: 0.3em; padding: 22px 80px; font-size: 18px; font-weight: 600;
   transition: color 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease, box-shadow 0.25s ease;
 }
 .hero-cta::before {
-  content: ''; position: absolute; inset: 0; background: #ff6b35; z-index: -1;
+  content: ''; position: absolute; inset: 0; background: var(--accent); z-index: -1;
   transform: scaleX(0); transform-origin: left; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .hero-cta:hover::before { transform: scaleX(1); }
@@ -930,7 +930,7 @@ onBeforeUnmount(() => {
   border-radius: 18px; backdrop-filter: blur(10px);
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
 }
-.nv-panel-tag { font-size: 11px; letter-spacing: 0.28em; color: #ff6b35; margin: 0 0 10px; }
+.nv-panel-tag { font-size: 11px; letter-spacing: 0.28em; color: var(--accent); margin: 0 0 10px; }
 .nv-panel-title { font-family: 'Noto Serif SC', 'STZhongsong', 'SimSun', serif; font-size: 26px; font-weight: 900; color: #fff; margin: 0 0 6px; }
 .nv-panel-route { font-size: 12.5px; color: #8a8a8e; margin: 0 0 14px; font-family: Consolas, monospace; }
 .nv-panel-desc { font-size: 13px; line-height: 1.8; color: rgba(232, 232, 232, 0.7); margin: 0 0 20px; }
@@ -994,7 +994,7 @@ onBeforeUnmount(() => {
 .nv-input:-webkit-autofill:focus,
 .nv-input:-webkit-autofill:active {
   -webkit-text-fill-color: #ededed;
-  caret-color: #ff6b35;
+  caret-color: var(--accent);
   -webkit-box-shadow: 0 0 0 1000px #1f1f21 inset;
   box-shadow: 0 0 0 1000px #1f1f21 inset;
   transition: background-color 9999s ease-out 0s;
@@ -1005,7 +1005,7 @@ onBeforeUnmount(() => {
 }
 .code-row { display: flex; gap: 10px; }
 .code-row .nv-input { flex: 1; }
-.code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: #ff6b35; border-radius: 10px; padding: 0 16px; height: 48px; font-size: 13px; transition: all 0.15s ease; }
+.code-btn { flex-shrink: 0; border: 1px solid rgba(255, 107, 53, 0.5); background: rgba(255, 107, 53, 0.1); color: var(--accent); border-radius: 10px; padding: 0 16px; height: 48px; font-size: 13px; transition: all 0.15s ease; }
 .code-btn:disabled {
   opacity: 0.5; cursor: not-allowed;
   color: rgba(255, 255, 255, 0.4); border-color: rgba(255, 255, 255, 0.15);
@@ -1025,26 +1025,26 @@ onBeforeUnmount(() => {
   display: flex; align-items: flex-start; gap: 7px; font-size: 12.5px;
   color: rgba(232, 232, 232, 0.55); line-height: 1.5;
 }
-.agree-line input { margin-top: 2px; accent-color: #ff6b35; }
-.agree-line a { color: #ff6b35; }
+.agree-line input { margin-top: 2px; accent-color: var(--accent); }
+.agree-line a { color: var(--accent); }
 .nv-form-err { font-size: 12.5px; color: #ff6b6b; margin: -6px 0; }
 .forgot-row { text-align: right; margin: -8px 0 0; }
 .nv-submit {
   border: none; border-radius: 10px; padding: 14px; font-size: 15.5px; font-weight: 700; color: #0a0a0b;
-  background: #ff6b35; letter-spacing: 0.2em; transition: all 0.18s ease; margin-top: 2px;
+  background: var(--accent); letter-spacing: 0.2em; transition: all 0.18s ease; margin-top: 2px;
 }
 .nv-submit:hover:not(:disabled) { background: #ff7d4d; }
 .nv-submit:disabled { opacity: 0.6; }
-.notfound-title { color: #ff6b35; }
+.notfound-title { color: var(--accent); }
 .notfound-go {
   border: none; background: transparent; padding: 2px 4px;
-  color: var(--brand-orange, #ff6b35); font-size: 15px; font-weight: 700;
+  color: var(--brand-orange, var(--accent)); font-size: 15px; font-weight: 700;
   text-align: left; transition: opacity 0.15s ease;
 }
 .notfound-go:hover { opacity: 0.75; }
 .tab-switch { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; font-size: 14px; color: rgba(232, 232, 232, 0.4); }
 .tab-switch span { padding: 2px 6px; transition: color 0.2s ease; }
-.tab-switch span.on { color: #ff6b35; font-weight: 700; }
+.tab-switch span.on { color: var(--accent); font-weight: 700; }
 .tab-switch i { font-style: normal; opacity: 0.4; }
 
 /* 登录类型 tab + 密码眼睛 + 辅助行 + 找回密码面板 */
@@ -1073,7 +1073,7 @@ onBeforeUnmount(() => {
   padding: 10px 0; font-size: 13.5px; font-weight: 600;
   color: rgba(255, 255, 255, 0.5); transition: color 0.2s ease;
 }
-.seg-btn.on { color: #ff6b35; }
+.seg-btn.on { color: var(--accent); }
 .pwd-wrap { position: relative; }
 .pwd-wrap .nv-input { padding-right: 46px; }
 .eye {
@@ -1083,7 +1083,7 @@ onBeforeUnmount(() => {
 }
 .eye:hover { color: #fff; }
 .assist-link { border: none; background: transparent; color: rgba(232, 232, 232, 0.6); font-size: 12.5px; padding: 2px 4px; transition: color 0.15s ease; }
-.assist-link:hover { color: #ff6b35; }
+.assist-link:hover { color: var(--accent); }
 .forgot-row { text-align: right; margin: -8px 0 0; }
 .forgot-panel {
   position: absolute; inset: 0; z-index: 3;
@@ -1140,18 +1140,18 @@ onBeforeUnmount(() => {
 .nv-label.is-primary {
   font-size: 17px; padding: 12px 28px; letter-spacing: 0.1em;
   background: rgba(255, 107, 53, 0.15); border: 1px solid rgba(255, 107, 53, 0.6);
-  color: #ff6b35; box-shadow: 0 0 20px rgba(255, 107, 53, 0.3);
+  color: var(--accent); box-shadow: 0 0 20px rgba(255, 107, 53, 0.3);
 }
 .nv-label.is-primary::after {
   width: 1.5px;
   background: linear-gradient(to bottom, rgba(255, 107, 53, 0.7), rgba(255, 107, 53, 0.2));
 }
 .nv-label.is-primary::before {
-  background: #ff6b35; box-shadow: 0 0 6px #ff6b35;
+  background: var(--accent); box-shadow: 0 0 6px var(--accent);
 }
 .nv-label.is-primary:hover,
 .nv-label.is-primary.on {
-  color: #ff8a5c; border-color: #ff6b35; background: rgba(255, 107, 53, 0.28);
+  color: #ff8a5c; border-color: var(--accent); background: rgba(255, 107, 53, 0.28);
   box-shadow: 0 0 30px rgba(255, 107, 53, 0.5), 0 0 72px rgba(255, 107, 53, 0.2);
 }
 
@@ -1197,7 +1197,7 @@ onBeforeUnmount(() => {
 }
 .modal-title::after {
   content: ''; display: block; width: 48px; height: 3px; margin-top: 12px;
-  background: linear-gradient(90deg, #ff6b35, rgba(255, 107, 53, 0));
+  background: linear-gradient(90deg, var(--accent), rgba(255, 107, 53, 0));
 }
 .modal-guide {
   font-size: 14px; color: rgba(255, 255, 255, 0.5); line-height: 1.7;
@@ -1217,12 +1217,12 @@ onBeforeUnmount(() => {
 .step-badge {
   flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%;
   background: rgba(255, 107, 53, 0.15); border: 1px solid rgba(255, 107, 53, 0.5);
-  color: #ff6b35; font-weight: 700; font-size: 15px;
+  color: var(--accent); font-weight: 700; font-size: 15px;
   display: flex; align-items: center; justify-content: center;
 }
 .step-name { font-size: 18px; color: #fff; font-weight: 600; }
 .step-desc { font-size: 14px; color: rgba(255, 255, 255, 0.6); line-height: 1.8; margin: 12px 0 0; padding-left: 48px; }
-.step-desc :deep(.arw) { color: #ff6b35; font-weight: 700; }
+.step-desc :deep(.arw) { color: var(--accent); font-weight: 700; }
 
 /* 产品功能：两列网格卡片 */
 .feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 8px; }
@@ -1237,11 +1237,11 @@ onBeforeUnmount(() => {
   transform: translateY(-4px); border-color: rgba(255, 107, 53, 0.4);
   box-shadow: 0 8px 24px rgba(255, 107, 53, 0.15);
 }
-.feat-ico { display: inline-flex; margin-bottom: 12px; color: #ff6b35; }
+.feat-ico { display: inline-flex; margin-bottom: 12px; color: var(--accent); }
 .feat-ico svg { width: 24px; height: 24px; }
 .feat-name { font-size: 16px; color: #fff; font-weight: 600; margin-bottom: 8px; }
 .feat-desc { font-size: 13px; color: rgba(255, 255, 255, 0.55); line-height: 1.7; margin: 0; }
-.feat-desc :deep(.arw) { color: #ff6b35; font-weight: 700; }
+.feat-desc :deep(.arw) { color: var(--accent); font-weight: 700; }
 
 /* 常见问题：手风琴 */
 .faq-acc { margin-top: 8px; }
@@ -1259,11 +1259,11 @@ onBeforeUnmount(() => {
 .faq-plus { position: relative; width: 12px; height: 12px; flex-shrink: 0; }
 .faq-plus::before {
   content: ''; position: absolute; left: 0; top: 50%; width: 12px; height: 1.5px;
-  background: #ff6b35; transform: translateY(-50%); transition: all 0.3s ease;
+  background: var(--accent); transform: translateY(-50%); transition: all 0.3s ease;
 }
 .faq-plus::after {
   content: ''; position: absolute; left: 50%; top: 0; width: 1.5px; height: 12px;
-  background: #ff6b35; transform: translateX(-50%); transition: all 0.3s ease;
+  background: var(--accent); transform: translateX(-50%); transition: all 0.3s ease;
 }
 .faq-item.open .faq-plus::after { transform: translateX(-50%) rotate(90deg); opacity: 0; }
 .faq-a {
@@ -1361,7 +1361,7 @@ onBeforeUnmount(() => {
   transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 .nv-menu-item.on { color: #fff; }
-.nv-menu-item.on .nv-menu-dot { background: #ff6b35; box-shadow: 0 0 8px rgba(255, 107, 53, 0.7); }
+.nv-menu-item.on .nv-menu-dot { background: var(--accent); box-shadow: 0 0 8px rgba(255, 107, 53, 0.7); }
 
 @media (max-width: 899px) {
   .nv-fab { top: 20px; right: 20px; width: 48px; height: 48px; }

@@ -485,6 +485,33 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     startFlight(rig, instant, duration, ease)
   }
 
+  /** 工作区纹理模式：清屏透明（页面底色透出，星点浮于其上）；登录页为完整深空 */
+  function setSpaceMode(full: boolean) {
+    renderer.setClearColor(BG, full ? 1 : 0)
+  }
+
+  /** 主题换色：装饰星点灰化（light）/复原（dark），连线同步，雾色跟随页面底色 */
+  function applyTheme(t: 'dark' | 'light') {
+    const col = new THREE.Color(t === 'light' ? '#8a8a8a' : '#e8e8e8')
+    const attr = starGeo.getAttribute('aColor') as THREE.BufferAttribute
+    for (let i = 0; i < decorCount; i++) {
+      const v = 0.75 + ((i * 37) % 100) / 100 * 0.35
+      attr.setXYZ(i, col.r * v, col.g * v, col.b * v)
+    }
+    attr.needsUpdate = true
+    if (lineColorAttr) {
+      const lc = t === 'light' ? 0.32 : 1
+      for (let si = 0; si < segMeta.length; si++) {
+        const m = segMeta[si]!
+        lineColorAttr.setXYZ(si * 2, m.f * lc, m.f * lc, m.f * lc)
+        lineColorAttr.setXYZ(si * 2 + 1, m.f * lc, m.f * lc, m.f * lc)
+      }
+      lineColorAttr.needsUpdate = true
+    }
+    const fogColor = t === 'light' ? '#f7f6f4' : '#0b0f1c'
+    ;(scene.fog as THREE.FogExp2).color.set(fogColor)
+  }
+
   /** 相机飞往指定视角（工作区路由锚定）：与节点飞行同一套缓动系统 */
   let pendingAnchor: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null
   function focusView(pos: [number, number, number], look: [number, number, number], duration = 950) {
@@ -889,5 +916,5 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelLayer.remove()
   }
 
-  return { focusNode, focusView, goOverview, pulseStars, setDensity, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
+  return { focusNode, focusView, goOverview, pulseStars, setDensity, setSpaceMode, applyTheme, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
 }

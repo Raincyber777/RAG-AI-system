@@ -948,7 +948,7 @@ void demo
 .trace-panel { margin-top: 8px; }
 .trace-list { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; background: var(--bg-soft, #f8fafc); border-radius: 10px; margin-top: 8px; }
 .trace-line { font-size: 12px; color: var(--ink-2, #4b5563); line-height: 1.5; display: flex; gap: 8px; align-items: baseline; }
-.trace-no { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--brand-soft, #ede9fe); color: var(--brand, #ff6b35); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.trace-no { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--brand-soft, #ede9fe); color: var(--brand, var(--accent)); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .cite-toggle {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12.5px; font-weight: 600; color: var(--slate);
@@ -1033,7 +1033,7 @@ void demo
 }
 .composer-box {
   position: relative;
-  background: rgba(18, 24, 40, 0.78);
+  background: color-mix(in srgb, var(--bg-card) 90%, transparent);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   border-radius: 14px;
   display: flex; align-items: flex-end; gap: 8px;
@@ -1050,7 +1050,7 @@ void demo
     rgba(255, 107, 53, 0) 0deg,
     rgba(255, 107, 53, 0) 210deg,
     rgba(123, 63, 242, 0.75) 300deg,
-    #ff6b35 335deg,
+    var(--accent) 335deg,
     rgba(255, 107, 53, 0) 360deg
   );
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
@@ -1242,9 +1242,9 @@ void demo
 </style>
 
 <style scoped>
-.file-card { margin-top: 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line, #e5e7eb); background: var(--brand-soft, #f2f0ff); border-radius: 12px; padding: 10px 14px; max-width: 520px; color: var(--brand, #ff6b35); }
+.file-card { margin-top: 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line, #e5e7eb); background: var(--brand-soft, #f2f0ff); border-radius: 12px; padding: 10px 14px; max-width: 520px; color: var(--brand, var(--accent)); }
 .file-name { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); min-width: 0; }
-.file-dl { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: none; background: var(--brand, #ff6b35); color: #fff; border-radius: 9px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.file-dl { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: none; background: var(--brand, var(--accent)); color: #fff; border-radius: 9px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .file-dl:disabled { opacity: 0.6; cursor: wait; }
 </style>
 
@@ -1252,6 +1252,6 @@ void demo
 .sug-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 22px; margin-bottom: 10px; }
 .sug-head-label { font-size: 13px; font-weight: 700; color: var(--ink-2, #374151); }
 .sug-refresh { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line, #e5e7eb); background: var(--surface); color: var(--ink-2, #4b5563); border-radius: 9px; padding: 5px 12px; font-size: 12px; cursor: pointer; transition: all 0.15s ease; }
-.sug-refresh:hover { color: var(--brand, #ff6b35); border-color: var(--brand, #ff6b35); }
-.sug-refresh:hover { color: var(--brand, #ff6b35); border-color: var(--brand, #ff6b35); }
+.sug-refresh:hover { color: var(--brand, var(--accent)); border-color: var(--brand, var(--accent)); }
+.sug-refresh:hover { color: var(--brand, var(--accent)); border-color: var(--brand, var(--accent)); }
 </style>

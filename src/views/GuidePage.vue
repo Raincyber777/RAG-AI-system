@@ -254,18 +254,18 @@ const faqView = ref<{ q: string; a: string } | null>(null)
 .banner > * { position: relative; }
 .banner .h4 { color: #f5f3fc; }
 .banner-head { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; margin-bottom: 20px; }
-.banner-head svg { color: #ff6b35; }
+.banner-head svg { color: var(--accent); }
 .step-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .step { animation: rise-in 0.4s ease backwards; }
 .step:nth-child(2) { animation-delay: 90ms; }
 .step:nth-child(3) { animation-delay: 180ms; }
 .step-num {
   width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 107, 53, 0.15);
-  border: 1px solid #ff6b35; color: #ff6b35;
+  border: 1px solid var(--accent); color: var(--accent);
   font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
 }
 .step-desc { font-size: 13px; color: rgba(245, 243, 252, 0.72); line-height: 1.65; margin-top: 6px; }
-.step-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: #ff6b35; }
+.step-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--accent); }
 .step-link:hover { color: #ff8a5c; text-decoration: underline; }
 
 /* 板块导览：中性白卡 + 细描边 + 底部柔影，颜色只留在图标芯片上；

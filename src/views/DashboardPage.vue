@@ -8,6 +8,8 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from 'echarts'
 import AppIcon from '@/components/AppIcon.vue'
+import { theme, chartColors, CHART_COLORS } from '@/utils/theme'
+import { watch as vueWatch } from 'vue'
 import { statsApi, type DashboardCharts } from '@/api'
 import { isGuest } from '@/store/auth'
 
@@ -30,7 +32,7 @@ const cloudEmpty = computed(() => !chartsData.value || !chartsData.value.cloud.l
 const NOTION_PALETTE = ['#FF6B35', '#5B8DD9', '#4CAF7D', '#D9A441', '#9A9A9A', '#6E6E6E']
 
 // 词云：字号按命中次数 13~28px 缩放；橙色单色系按热度分级（热→冷）
-const CLOUD_TIERS = ['#FF6B35', '#FF8F66', '#FFB399', '#9A9A9A']
+const CLOUD_TIERS = CHART_COLORS.dark.cloud
 const cloudWords = computed(() => {
   const list = [...(chartsData.value?.cloud ?? [])].sort((a, b) => b.count - a.count)
   const max = Math.max(...list.map((w) => w.count), 1)
@@ -39,7 +41,7 @@ const cloudWords = computed(() => {
     return {
       t: w.text,
       s: Math.round(13 + (w.count / max) * 15),
-      c: CLOUD_TIERS[tier]!,
+      c: chartColors().cloud[tier]!,
     }
   })
 })
@@ -63,8 +65,8 @@ function applyCharts(d: DashboardCharts) {
   trend?.setOption({
     grid: { top: 36, left: 44, right: 16, bottom: 28 },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: d.daily.map((p) => p.date), axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.08)' } }, axisLabel: { color: '#7a7a7a' } },
-    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.08)' } }, axisLabel: { color: '#7a7a7a' } },
+    xAxis: { type: 'category', data: d.daily.map((p) => p.date), axisLine: { lineStyle: { color: chartColors().grid } }, axisLabel: { color: chartColors().axis } },
+    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: chartColors().grid } }, axisLabel: { color: chartColors().axis } },
     series: [
       {
         name: '追问量',
@@ -72,8 +74,8 @@ function applyCharts(d: DashboardCharts) {
         data: d.daily.map((p) => p.count),
         smooth: true,
         symbolSize: 7,
-        lineStyle: { width: 3, color: '#ff6b35' },
-        itemStyle: { color: '#ff6b35' },
+        lineStyle: { width: 3, color: chartColors().accent },
+        itemStyle: { color: chartColors().accent },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
             { offset: 0, color: 'rgba(255,107,53,0.25)' },
@@ -87,14 +89,14 @@ function applyCharts(d: DashboardCharts) {
   // 环形：上传材料类型占比（0 值类不进图，避免空扇区与图例噪音）
   pie?.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} 份 ({d}%)' },
-    legend: { bottom: 0, icon: 'circle', textStyle: { color: '#9a9a9a', fontSize: 12 } },
+    legend: { bottom: 0, icon: 'circle', textStyle: { color: chartColors().label, fontSize: 12 } },
     color: NOTION_PALETTE,
     series: [
       {
         type: 'pie',
         radius: ['52%', '74%'],
         center: ['50%', '44%'],
-        itemStyle: { borderColor: '#0b0f1c', borderWidth: 2, borderRadius: 6 },
+        itemStyle: { borderColor: chartColors().border, borderWidth: 2, borderRadius: 6 },
         label: { show: false },
         data: d.materials.filter((m) => m.value > 0),
       },
@@ -112,20 +114,26 @@ function applyCharts(d: DashboardCharts) {
       inverse: true,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#9a9a9a', fontSize: 12.5, formatter: (v: string) => (v.length > 8 ? v.slice(0, 8) + '…' : v) },
+      axisLabel: { color: chartColors().label, fontSize: 12.5, formatter: (v: string) => (v.length > 8 ? v.slice(0, 8) + '…' : v) },
     },
     series: [
       {
         type: 'bar',
         data: d.top_points.map((p) => p.count),
         barWidth: 14,
-        itemStyle: { borderRadius: 7, color: '#ff6b35' },
+        itemStyle: { borderRadius: 7, color: chartColors().accent },
         showBackground: true,
-        backgroundStyle: { color: 'rgba(255, 255, 255, 0.06)', borderRadius: 7 },
+        backgroundStyle: { color: chartColors().track, borderRadius: 7 },
       },
     ],
   })
 }
+
+// 主题切换：图表换色重刷
+vueWatch(theme, () => {
+  if (!chartsData.value) return
+  applyCharts(chartsData.value)
+})
 
 function handleResize() {
   charts.forEach((c) => c.resize())

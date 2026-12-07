@@ -1095,7 +1095,7 @@ onBeforeUnmount(() => {
     <!-- 页头 -->
     <header class="page-head">
       <div>
-        <h1 class="h2"><GlowDot :size="8" color="#ff6b35" pulse class="title-anchor" />课堂纪要工作台</h1>
+        <h1 class="h2"><GlowDot :size="8" color="var(--accent)" pulse class="title-anchor" />课堂纪要工作台</h1>
         <p class="text-sm">上传课堂音频、板书照片、PPT 或讲义，Agent 自动转写、理解并生成可追问的结构化纪要</p>
       </div>
       <div class="stat-chips">
@@ -1376,7 +1376,7 @@ onBeforeUnmount(() => {
 
           <!-- 空态 -->
           <div v-if="genState === 'idle' && !note" class="note-empty">
-            <div class="note-empty-icon"><GlowDot dim :size="14" color="#ff6b35" /><AppIcon name="spark" :size="26" /></div>
+            <div class="note-empty-icon"><GlowDot dim :size="14" color="var(--accent)" /><AppIcon name="spark" :size="26" /></div>
             <div class="h4">纪要将在这里生成</div>
             <p class="text-sm">按「课程主题 / 核心知识点 / 重要定义与公式 / 重点问题」自动生成<br />课堂中没有的内容会自动省略</p>
           </div>
@@ -1559,7 +1559,7 @@ onBeforeUnmount(() => {
 .right-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 /* 左列合并卡：上传区 + 材料清单 + 课堂信息 + 生成操作 */
-.compose-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; background: rgba(18, 24, 40, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 18px; }
+.compose-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; background: color-mix(in srgb, var(--bg-card) 88%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 18px; }
 .cc-head { display: flex; align-items: center; justify-content: space-between; }
 .cc-title { display: flex; align-items: center; gap: 5px; }
 .count-full { color: var(--error); font-weight: 600; }

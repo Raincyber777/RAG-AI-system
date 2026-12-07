@@ -17,6 +17,7 @@ import LogoMark from '@/components/LogoMark.vue'
 import FloatingChat from '@/components/FloatingChat.vue'
 import GlowDot from '@/components/GlowDot.vue'
 import { setScrollOffset } from '@/state/nebulaService'
+import { toggleTheme, getTheme } from '@/utils/theme'
 import { WARP_PARAMS, dimJump, recentlyWarped } from '@/state/spaceWarp'
 
 const router = useRouter()
@@ -145,7 +146,7 @@ function guestDrop(e: DragEvent) {
           @click="sidebarOpen = false"
         >
           <span class="rail-ico">
-            <GlowDot v-if="route.path === n.path" :size="5" color="#ff6b35" pulse class="rail-glow" />
+            <GlowDot v-if="route.path === n.path" :size="5" color="var(--accent)" pulse class="rail-glow" />
             <AppIcon :name="n.icon" :size="19" />
           </span>
           <span class="rail-label">{{ n.label }}</span>
@@ -182,10 +183,13 @@ function guestDrop(e: DragEvent) {
       <header class="cmd-bar" data-guest-allow>
         <button class="cmd-menu" @click="sidebarOpen = !sidebarOpen"><AppIcon name="menu" :size="18" /></button>
         <div class="cmd-title">
-          <GlowDot :size="7" color="#ff6b35" pulse />
+          <GlowDot :size="7" color="var(--accent)" pulse />
           <span class="cmd-page">{{ currentPageLabel }}</span>
         </div>
         <div class="cmd-right">
+          <button class="cmd-theme" :title="getTheme() === 'light' ? '切换深色' : '切换白天'" :aria-label="getTheme() === 'light' ? '切换深色' : '切换白天'" @click="toggleTheme()">
+            <AppIcon :name="getTheme() === 'light' ? 'moon' : 'sun'" :size="16" />
+          </button>
           <button v-if="!isGuest && role !== 'user'" class="cmd-admin" @click="backToAdmin">
             <AppIcon name="arrow-left" :size="14" />
             <span>返回管理端</span>
@@ -240,7 +244,7 @@ function guestDrop(e: DragEvent) {
   position: fixed; left: 14px; top: 14px; bottom: 14px; width: 68px; z-index: 40;
   display: flex; flex-direction: column; overflow: hidden;
   border-radius: 20px;
-  background: rgba(18, 24, 40, 0.75);
+  background: color-mix(in srgb, var(--bg-card) 88%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.06);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
@@ -251,7 +255,7 @@ function guestDrop(e: DragEvent) {
   display: flex; align-items: center; gap: 10px; height: 60px; flex-shrink: 0;
   padding: 0 22px; cursor: pointer;
 }
-.rail-brand-name { font-size: 14.5px; font-weight: 600; color: #fff; white-space: nowrap; opacity: 0; transition: opacity 0.2s ease 0.08s; }
+.rail-brand-name { font-size: 14.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; opacity: 0; transition: opacity 0.2s ease 0.08s; }
 .rail:hover .rail-brand-name, .rail.open .rail-brand-name { opacity: 1; }
 .rail-nav { flex: 1; padding: 6px 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overflow-x: hidden; }
 .rail-item {
@@ -259,11 +263,11 @@ function guestDrop(e: DragEvent) {
   display: flex; align-items: center; gap: 12px; height: 44px; flex-shrink: 0;
   margin: 1px 10px; padding: 0 13px; border-radius: 13px;
   border: none; background: transparent; font-family: inherit; text-align: left;
-  color: var(--slate); font-size: 14px; font-weight: 500; cursor: pointer;
+  color: var(--text-secondary); font-size: 14px; font-weight: 500; cursor: pointer;
   text-decoration: none; white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
-.rail-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--ink); }
+.rail-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-primary); }
 .rail-item.active { background: var(--tint-peach); color: var(--primary); }
 .rail-ico { position: relative; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .rail-glow { position: absolute; left: -5px; top: -5px; }
@@ -284,7 +288,7 @@ function guestDrop(e: DragEvent) {
 .avatar { width: 22px; height: 22px; border-radius: 50%; font-size: 10px; font-weight: 600; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
 .avatar-photo { object-fit: cover; width: 22px; height: 22px; }
 .avatar-guest { background: var(--surface); color: var(--stone); }
-.rail-user .user-name { font-size: 13px; font-weight: 600; color: var(--ink); }
+.rail-user .user-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
 .rail-user .user-mail { font-size: 10.5px; color: var(--stone); }
 
 /* ---- 工作区：命令栏 + 内容 ---- */
@@ -294,15 +298,23 @@ function guestDrop(e: DragEvent) {
   margin: 12px 18px 0; height: 52px; flex-shrink: 0;
   display: flex; align-items: center; gap: 14px; padding: 0 18px;
   border-radius: 15px;
-  background: rgba(18, 24, 40, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: color-mix(in srgb, var(--bg-card) 88%, transparent);
+  border: 1px solid var(--border);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 12px 36px rgba(4, 8, 20, 0.35);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
 }
 .cmd-menu { display: none; border: none; background: transparent; color: var(--slate); cursor: pointer; padding: 4px; }
 .cmd-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.cmd-page { font-size: 15px; font-weight: 600; color: #fff; letter-spacing: 0.04em; }
+.cmd-page { font-size: 15px; font-weight: 600; color: var(--text-primary); letter-spacing: 0.04em; }
 .cmd-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.cmd-theme {
+  width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
+  border: 1px solid var(--border); background: color-mix(in srgb, var(--bg-card) 85%, transparent);
+  color: var(--text-secondary); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.15s ease;
+}
+.cmd-theme:hover { color: var(--accent); border-color: var(--accent); }
 .cmd-admin {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; font-family: inherit;
@@ -315,7 +327,7 @@ function guestDrop(e: DragEvent) {
 .content {
   flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;
   margin: 12px 18px 18px; border-radius: 18px;
-  background: rgba(11, 15, 28, 0.55);
+  background: color-mix(in srgb, var(--bg-page) 55%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.04);
 }
 

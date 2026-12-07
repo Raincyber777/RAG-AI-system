@@ -2,7 +2,7 @@
 /** 发光节点（首页星云视觉语言的轻量复用）：size/颜色/脉冲可配 */
 withDefaults(defineProps<{ size?: number; color?: string; pulse?: boolean; dim?: boolean }>(), {
   size: 6,
-  color: '#ff6b35',
+  color: 'var(--accent)',
   pulse: false,
   dim: false,
 })

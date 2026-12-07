@@ -23,7 +23,7 @@ function draw() {
     g.translate(14 + i * 28, 24 + (Math.random() - 0.5) * 8)
     g.rotate((Math.random() - 0.5) * 0.4)
     g.font = 'bold 24px Consolas, Monaco, monospace'
-    g.fillStyle = '#ff6b35'
+    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff6b35'
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.fillText(code.value[i] ?? '', 0, 0)
