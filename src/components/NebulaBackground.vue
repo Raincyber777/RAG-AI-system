@@ -8,22 +8,29 @@ import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute } from 'vue-router'
 import { useNebulaNav } from '@/composables/useNebulaNav'
 import { NAV_NODES } from '@/config/nebulaNav'
-import { getNebulaHandlers, setNebulaApi } from '@/state/nebulaService'
+import { getNebulaHandlers, setNebulaApi, setScrollOffset, getScrollOffset } from '@/state/nebulaService'
+import { VIEW_ANCHORS } from '@/config/nebulaNav'
 
 const route = useRoute()
 const host = ref<HTMLElement | null>(null)
 const isLogin = computed(() => route.path === '/login')
-const opacity = computed(() => (isLogin.value ? 1 : 0.07))
+const opacity = computed(() => (isLogin.value ? 1 : 0.4))
 
 let inst: ReturnType<typeof useNebulaNav> | null = null
 
+// 路由切换 = 相机飞往该功能的星域锚点（同一 3D 空间内移动）
+watch(() => route.path, (p) => {
+  if (!inst || p === '/login') return
+  const a = VIEW_ANCHORS[p] ?? VIEW_ANCHORS['default']!
+  inst.focusView(a.pos, a.look, 950)
+})
+
 watch(isLogin, (v) => {
   if (!inst) return
-  inst.setDensity(v ? 1 : 0.5) // 粒子减半：着色器剔除补间，连线保留
-  if (!v) {
-    inst.setUiLocked(false)
-    inst.goOverview() // 回总览漂移，与工作台淡入并行
-  }
+  inst.setDensity(1) // 工作区星域是主角：全量粒子
+  inst.setUiLocked(false)
+  // 退出回登录页（无 node 参数时）：相机回总览漂移
+  if (v && !route.query.node) inst.goOverview()
 })
 
 onMounted(() => {
@@ -36,6 +43,7 @@ onMounted(() => {
     onLeave: () => getNebulaHandlers()?.onLeave?.(),
     onBlocked: (n) => getNebulaHandlers()?.onBlocked?.(n),
     isAuthed: () => getNebulaHandlers()?.isAuthed?.() ?? false,
+    getScrollOffset: () => getScrollOffset(),
   })
   setNebulaApi({
     focusNode: (node, instant, duration, ease) => inst?.focusNode(node, instant, duration, ease),
@@ -44,6 +52,7 @@ onMounted(() => {
     setDensity: (fraction, ms) => inst?.setDensity(fraction, ms),
     projectNode: (node) => inst?.projectNode(node) ?? null,
     setUiLocked: (v) => inst?.setUiLocked(v),
+    setScrollOffset: (v) => setScrollOffset(v),
     isBusy: () => inst?.isBusy() ?? false,
   })
 })

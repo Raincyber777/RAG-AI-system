@@ -429,3 +429,14 @@ input[type='range']::-webkit-slider-thumb {
 .el-message-box__btns .el-button--primary {
   --el-button-bg-color: #ff6b35; --el-button-border-color: #ff6b35; --el-button-text-color: #fff;
 }
+
+/* ---------- 毛玻璃（壳层专用；性能降级时自动退化为实心底） ---------- */
+.glass {
+  background: rgba(16, 16, 18, 0.72);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+}
+.perf-degraded .rail, .perf-degraded .cmd-bar, .perf-degraded .glass,
+.perf-degraded .login-bubble, .perf-degraded .content-modal, .perf-degraded .nv-panel, .perf-degraded .composer-box {
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  background: rgba(16, 16, 18, 0.94) !important;
+}

@@ -25,6 +25,8 @@ export interface NebulaNavOptions {
   reducedMotion?: () => boolean
   /** 星域可交互性（登录路由 true）：false 时节点标签隐藏且不响应指针 */
   interactive?: () => boolean
+  /** 工作区滚动偏移（px）：相机随内容滚动轻微升降，形成纵深视差 */
+  getScrollOffset?: () => number
 }
 
 const BG = 0x0a0a0b
@@ -391,7 +393,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   composer.addPass(new OutputPass())
 
   /* ---------- 状态机 ---------- */
-  type Mode = 'overview' | 'flying' | 'focused'
+  type Mode = 'overview' | 'flying' | 'focused' | 'anchored'
   let mode: Mode = 'overview'
   let hovered: NodeRig | null = null
   let focused: NodeRig | null = null
@@ -472,6 +474,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
 
   function focusNode(def: NebulaNode, instant = false, duration = 1000, ease?: EaseFn) {
     if (mode === 'flying') return
+    pendingAnchor = null
     const rig = rigs.find((r) => r.def.name === def.name)
     if (!rig || rig === focused) return
     if (rig.def.auth && !opts.isAuthed?.()) {
@@ -480,6 +483,25 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
     setHover(null)
     startFlight(rig, instant, duration, ease)
+  }
+
+  /** 相机飞往指定视角（工作区路由锚定）：与节点飞行同一套缓动系统 */
+  let pendingAnchor: { pos: THREE.Vector3; look: THREE.Vector3 } | null = null
+  function focusView(pos: [number, number, number], look: [number, number, number], duration = 950) {
+    if (mode === 'flying') return
+    setHover(null)
+    mode = 'flying'
+    pendingAnchor = { pos: new THREE.Vector3(pos[0], pos[1], pos[2]), look: new THREE.Vector3(look[0], look[1], look[2]) }
+    flight = {
+      t0: performance.now(),
+      dur: duration,
+      from: camera.position.clone(),
+      to: pendingAnchor.pos.clone(),
+      fromLook: lookCur.clone(),
+      toLook: pendingAnchor.look.clone(),
+      rig: null,
+      ease: easeInOutCubic,
+    }
   }
 
   /** 粒子密度（0~1，剔除比例 = 1-密度）：400ms 补间，功能节点永不剔除 */
@@ -538,6 +560,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   function goOverview(instant = false) {
     if (mode === 'flying') return
     if (mode === 'overview' && !focused) return
+    pendingAnchor = null
     setHover(null)
     startFlight(null, instant)
   }
@@ -677,6 +700,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const renderSamples: number[] = []
   function degrade() {
     degraded = true
+    document.documentElement.classList.add('perf-degraded') // CSS 侧降级毛玻璃
     bokeh.enabled = false // 低端机先砍最贵的景深
     renderer.setPixelRatio(DEGRADE.pixelRatio)
     composer.setPixelRatio(DEGRADE.pixelRatio)
@@ -730,10 +754,14 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       camera.lookAt(lookCur)
       if (p >= 1) {
         const rig = flight.rig
+        const wasAnchor = pendingAnchor !== null && rig === null
         flight = null
         camera.fov = 70
         camera.updateProjectionMatrix()
-        if (rig) {
+        if (wasAnchor) {
+          mode = 'anchored'
+          focused = null
+        } else if (rig) {
           mode = 'focused'
           focused = rig
           opts.onArrive(rig.def)
@@ -754,6 +782,19 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       )
       camera.position.lerp(basePos, 0.05)
       lookCur.lerp(anchorWorld, 0.05)
+      camera.lookAt(lookCur)
+    } else if (mode === 'anchored' && pendingAnchor) {
+      const a = pendingAnchor
+      const sc = opts.getScrollOffset?.() ?? 0
+      const mx = uiLocked ? 0 : mouse.x
+      const my = uiLocked ? 0 : mouse.y
+      basePos.set(
+        a.pos.x + Math.sin(t * 0.3) * 0.7 + mx * 2.2,
+        a.pos.y + 0.4 + Math.cos(t * 0.26) * 0.5 + my * 1.6 - sc * 0.008,
+        a.pos.z,
+      )
+      camera.position.lerp(basePos, 0.04)
+      lookCur.lerp(a.look, 0.05)
       camera.lookAt(lookCur)
     } else if (mode === 'overview') {
       const mx = uiLocked ? 0 : mouse.x
@@ -848,5 +889,5 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelLayer.remove()
   }
 
-  return { focusNode, goOverview, pulseStars, setDensity, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
+  return { focusNode, focusView, goOverview, pulseStars, setDensity, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
 }

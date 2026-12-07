@@ -1559,7 +1559,7 @@ onBeforeUnmount(() => {
 .right-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
 /* 左列合并卡：上传区 + 材料清单 + 课堂信息 + 生成操作 */
-.compose-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.compose-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; background: rgba(16, 16, 18, 0.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-radius: 18px; }
 .cc-head { display: flex; align-items: center; justify-content: space-between; }
 .cc-title { display: flex; align-items: center; gap: 5px; }
 .count-full { color: var(--error); font-weight: 600; }

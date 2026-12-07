@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
- * 全局布局：左侧导航栏 + 右侧内容区
- * 导航项：课堂纪要 / 智能问答 / 我的纪要 / 自创题练习 / 数据看板 / 公告管理 / 个人设置 / 问题反馈 / 使用说明
- * 游客模式：主内容区只读 —— 点击按钮 / 输入 / 拖拽上传等交互统一弹出「登录后即可使用」提示（可去登录 / 去注册）；
- * 侧边栏导航（查看各页面）与退出登录不受限制
+ * 全局布局：悬浮玻璃工作台（图标栏 hover 展开 + 命令栏 + bento 内容区）
+ * 星域为全局常驻背景（NebulaBackground），内容滚动时相机轻微升降形成纵深视差
+ * 游客模式：主内容区只读 —— 点击 / 输入 / 拖拽上传统一弹出登录提示；导航与退出不受限制
  */
 import { useRouter, useRoute } from 'vue-router'
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch, computed } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AnnouncementModal from '@/components/AnnouncementModal.vue'
 import AuthModal from '@/components/AuthModal.vue'
@@ -16,13 +15,13 @@ import { isGuest, role, logout as authLogout, showGuestHint, buildAdminSsoUrl } 
 import { refreshUnread, unreadCount } from '@/store/notice'
 import LogoMark from '@/components/LogoMark.vue'
 import FloatingChat from '@/components/FloatingChat.vue'
+import GlowDot from '@/components/GlowDot.vue'
+import { setScrollOffset } from '@/state/nebulaService'
+import { WARP_PARAMS, dimJump, recentlyWarped } from '@/state/spaceWarp'
 
 const router = useRouter()
 const route = useRoute()
 const sidebarOpen = ref(false)
-import BrandTopline from '@/components/BrandTopline.vue'
-import GlowDot from '@/components/GlowDot.vue'
-import { WARP_PARAMS, dimJump, recentlyWarped } from '@/state/spaceWarp'
 const shellEnter = recentlyWarped() || route.query.sso === '1'
 const shellExiting = ref(false)
 
@@ -39,9 +38,16 @@ const navs = [
   { path: '/guide', icon: 'star', label: '使用说明' },
 ]
 
+const currentPageLabel = computed(() => navs.find((n) => n.path === route.path)?.label ?? '')
+
 /** 角标文案：99+ 封顶 */
 function badgeText(n: number) {
   return n > 99 ? '99+' : String(n)
+}
+
+/** 内容滚动 → 相机轻微升降（纵深视差） */
+function onContentScroll(e: Event) {
+  setScrollOffset((e.target as HTMLElement).scrollTop)
 }
 
 // 新公告角标：登录后拉取；游客 → 注册/登录（isGuest true→false）后重新拉取
@@ -121,88 +127,87 @@ function guestDrop(e: DragEvent) {
     @dragover.capture="guestDragOver"
     @drop.capture="guestDrop"
   >
-    <BrandTopline />
-    <!-- 移动端顶栏 -->
-    <header class="mobile-topbar" data-guest-allow>
-      <button class="btn-ghost btn" @click="sidebarOpen = !sidebarOpen"><AppIcon name="menu" /></button>
-      <span class="h4">智学纪要</span>
-    </header>
-
-    <!-- 侧边栏 -->
-    <aside class="sidebar" :class="{ open: sidebarOpen }" data-guest-allow>
-      <div class="brand" @click="router.push('/studio')">
-        <div class="brand-logo">
-          <LogoMark :size="26" />
-        </div>
-        <div>
-          <div class="brand-name">智学纪要</div>
-          <div class="brand-sub">多模态课堂知识助手</div>
-        </div>
+    <!-- 悬浮玻璃图标栏（hover 展开；移动端抽屉） -->
+    <aside class="rail" :class="{ open: sidebarOpen }" data-guest-allow>
+      <div class="rail-brand" @click="router.push('/studio')">
+        <LogoMark :size="24" />
+        <span class="rail-brand-name">智学纪要</span>
       </div>
 
-      <nav class="nav">
+      <nav class="rail-nav">
         <router-link
           v-for="n in navs"
           :key="n.path"
           :to="n.path"
-          class="nav-item"
+          class="rail-item"
           :class="{ active: route.path === n.path }"
+          :title="n.label"
           @click="sidebarOpen = false"
         >
-          <GlowDot v-if="route.path === n.path" :size="6" color="#ff6b35" pulse />
-          <AppIcon :name="n.icon" :size="17" />
-          <span>{{ n.label }}</span>
-          <!-- 新公告角标：公告管理导航上的未读数 -->
-          <span v-if="n.path === '/announcements' && unreadCount > 0" class="nav-badge">{{ badgeText(unreadCount) }}</span>
+          <span class="rail-ico">
+            <GlowDot v-if="route.path === n.path" :size="5" color="#ff6b35" pulse class="rail-glow" />
+            <AppIcon :name="n.icon" :size="19" />
+          </span>
+          <span class="rail-label">{{ n.label }}</span>
+          <span v-if="n.path === '/announcements' && unreadCount > 0" class="rail-badge">{{ badgeText(unreadCount) }}</span>
         </router-link>
 
         <!-- 管理员 / 超级管理员：返回管理端入口（携带登录态 SSO 跳转） -->
         <template v-if="!isGuest && role !== 'user'">
-          <div class="nav-divider"></div>
-          <button class="nav-item nav-admin" @click="backToAdmin">
-            <AppIcon name="shield" :size="17" />
-            <span>返回管理端</span>
+          <div class="rail-divider"></div>
+          <button class="rail-item rail-admin" @click="backToAdmin" title="返回管理端">
+            <span class="rail-ico"><AppIcon name="shield" :size="19" /></span>
+            <span class="rail-label">返回管理端</span>
           </button>
         </template>
       </nav>
 
-      <div class="sidebar-footer">
-        <!-- 用户卡片：点击进入个人设置（退出登录按钮除外） -->
-        <div
-          class="user-card"
-          role="button"
-          tabindex="0"
-          title="进入个人设置"
-          aria-label="进入个人设置"
-          @click="goSettings"
-          @keydown.enter="goSettings"
-          @keydown.space.prevent="goSettings"
-        >
-          <img v-if="userProfile.avatar" :src="userProfile.avatar" class="avatar avatar-photo" :alt="userProfile.name + ' 的头像'" />
-          <div v-else-if="isGuest" class="avatar avatar-guest"><AppIcon name="user" :size="17" /></div>
-          <div v-else class="avatar" :style="{ background: userProfile.color }">{{ userProfile.name[0] }}</div>
-          <div class="flex-1 ellipsis">
-            <div class="user-name">{{ isGuest ? '游客' : userProfile.name }}</div>
-            <div class="user-mail ellipsis">{{ isGuest ? '未登录 · 仅可浏览' : userProfile.email }}</div>
-          </div>
-          <button class="icon-btn" title="退出登录" aria-label="退出登录" @click.stop="showLogoutConfirm = true"><AppIcon name="logout" :size="16" /></button>
-        </div>
+      <div class="rail-foot">
+        <button class="rail-item" @click="goSettings" title="个人设置">
+          <span class="rail-ico">
+            <img v-if="userProfile.avatar" :src="userProfile.avatar" class="avatar avatar-photo" :alt="userProfile.name" />
+            <span v-else-if="isGuest" class="avatar avatar-guest"><AppIcon name="user" :size="15" /></span>
+            <span v-else class="avatar" :style="{ background: userProfile.color }">{{ userProfile.name[0] }}</span>
+          </span>
+          <span class="rail-label rail-user">
+            <span class="user-name">{{ isGuest ? '游客' : userProfile.name }}</span>
+            <span class="user-mail ellipsis">{{ isGuest ? '仅可浏览' : userProfile.email }}</span>
+          </span>
+        </button>
+        <button class="rail-item" @click="showLogoutConfirm = true" title="退出登录">
+          <span class="rail-ico"><AppIcon name="logout" :size="17" /></span>
+          <span class="rail-label">退出登录</span>
+        </button>
       </div>
     </aside>
 
-    <!-- 遮罩（移动端） -->
+    <!-- 遮罩（移动端抽屉） -->
     <div v-if="sidebarOpen" class="mask" data-guest-allow @click="sidebarOpen = false"></div>
 
-    <!-- 内容区 -->
-    <main class="content">
-      <!-- 问答页 / 课堂纪要工作台 keep-alive：跳转其他页面再回来保持现场
-           （问答：会话与输入内容；工作台：已选材料 / 生成进度 / 流式渲染进度） -->
-      <router-view v-slot="{ Component }">
-        <keep-alive include="QAPage,StudioPage">
-          <component :is="Component" />
-        </keep-alive>
-      </router-view>
-    </main>
+    <!-- 工作区：命令栏 + 内容 -->
+    <div class="workspace">
+      <header class="cmd-bar" data-guest-allow>
+        <button class="cmd-menu" @click="sidebarOpen = !sidebarOpen"><AppIcon name="menu" :size="18" /></button>
+        <div class="cmd-title">
+          <GlowDot :size="7" color="#ff6b35" pulse />
+          <span class="cmd-page">{{ currentPageLabel }}</span>
+        </div>
+        <div class="cmd-right">
+          <span class="cmd-user">{{ isGuest ? '游客模式' : userProfile.name }}</span>
+          <button class="cmd-act" title="退出登录" aria-label="退出登录" @click="showLogoutConfirm = true"><AppIcon name="logout" :size="16" /></button>
+        </div>
+      </header>
+
+      <main class="content" @scroll="onContentScroll">
+        <!-- 问答页 / 课堂纪要工作台 keep-alive：跳转其他页面再回来保持现场
+             （问答：会话与输入内容；工作台：已选材料 / 生成进度 / 流式渲染进度） -->
+        <router-view v-slot="{ Component }">
+          <keep-alive include="QAPage,StudioPage">
+            <component :is="Component" />
+          </keep-alive>
+        </router-view>
+      </main>
+    </div>
 
     <!-- 退出登录确认弹窗（游客无账号：文案更直接，只问是否确认退出） -->
     <div v-if="showLogoutConfirm" class="modal-mask" data-guest-allow @click.self="showLogoutConfirm = false">
@@ -234,100 +239,120 @@ function guestDrop(e: DragEvent) {
 
 <style scoped>
 .shell { position: relative; z-index: 1; display: flex; height: 100%; background: transparent; }
-/* 进站入场：侧栏/顶栏/主内容 0/40/80ms stagger，上移淡入 */
-.shell-enter .sidebar { animation: shell-in 0.42s ease both; animation-delay: 0ms; }
-.shell-enter .mobile-topbar { animation: shell-in 0.42s ease both; animation-delay: var(--stagger-main, 80ms); }
+
+/* ---- 悬浮玻璃图标栏 ---- */
+.rail {
+  position: fixed; left: 14px; top: 14px; bottom: 14px; width: 68px; z-index: 40;
+  display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 20px;
+  background: rgba(16, 16, 18, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease;
+}
+.rail:hover, .rail.open { width: 212px; }
+.rail-brand {
+  display: flex; align-items: center; gap: 10px; height: 60px; flex-shrink: 0;
+  padding: 0 22px; cursor: pointer;
+}
+.rail-brand-name { font-size: 14.5px; font-weight: 600; color: #fff; white-space: nowrap; opacity: 0; transition: opacity 0.2s ease 0.08s; }
+.rail:hover .rail-brand-name, .rail.open .rail-brand-name { opacity: 1; }
+.rail-nav { flex: 1; padding: 6px 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overflow-x: hidden; }
+.rail-item {
+  position: relative;
+  display: flex; align-items: center; gap: 12px; height: 44px; flex-shrink: 0;
+  margin: 1px 10px; padding: 0 13px; border-radius: 13px;
+  border: none; background: transparent; font-family: inherit; text-align: left;
+  color: var(--slate); font-size: 14px; font-weight: 500; cursor: pointer;
+  text-decoration: none; white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.rail-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--ink); }
+.rail-item.active { background: var(--tint-peach); color: var(--primary); }
+.rail-ico { position: relative; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.rail-glow { position: absolute; left: -5px; top: -5px; }
+.rail-label { opacity: 0; transition: opacity 0.2s ease 0.08s; }
+.rail:hover .rail-label, .rail.open .rail-label { opacity: 1; }
+.rail-user { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.rail-badge {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  min-width: 17px; height: 17px; padding: 0 5px;
+  border-radius: 999px; background: var(--error); color: #fff;
+  font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
+}
+.rail:hover .rail-badge { position: static; transform: none; margin-left: auto; }
+.rail-divider { height: 1px; background: rgba(255, 255, 255, 0.06); margin: 8px 12px; }
+.rail-foot { padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.rail-admin { width: auto; color: var(--primary); }
+.rail-admin:hover { background: var(--tint-peach); }
+
+/* 头像（栏内迷你版） */
+.avatar { width: 22px; height: 22px; border-radius: 50%; font-size: 10px; font-weight: 600; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
+.avatar-photo { object-fit: cover; width: 22px; height: 22px; }
+.avatar-guest { background: var(--surface); color: var(--stone); }
+.rail-user .user-name { font-size: 13px; font-weight: 600; color: var(--ink); }
+.rail-user .user-mail { font-size: 10.5px; color: var(--stone); }
+
+/* ---- 工作区：命令栏 + 内容 ---- */
+.workspace { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: 96px; }
+.cmd-bar {
+  position: sticky; top: 12px; z-index: 30;
+  margin: 12px 18px 0; height: 52px; flex-shrink: 0;
+  display: flex; align-items: center; gap: 14px; padding: 0 18px;
+  border-radius: 15px;
+  background: rgba(16, 16, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+}
+.cmd-menu { display: none; border: none; background: transparent; color: var(--slate); cursor: pointer; padding: 4px; }
+.cmd-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cmd-page { font-size: 15px; font-weight: 600; color: #fff; letter-spacing: 0.04em; }
+.cmd-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.cmd-user { font-size: 12.5px; color: var(--steel); }
+.cmd-act { border: none; background: transparent; color: var(--stone); cursor: pointer; padding: 6px; border-radius: 8px; display: flex; transition: all 0.15s ease; }
+.cmd-act:hover { background: rgba(255, 255, 255, 0.06); color: var(--error); }
+
+.content {
+  flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;
+  margin: 12px 18px 18px; border-radius: 18px;
+  background: rgba(10, 10, 11, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+/* ---- 进站入场 stagger ---- */
+.shell-enter .rail { animation: shell-in 0.42s ease both; animation-delay: 0ms; }
+.shell-enter .cmd-bar { animation: shell-in 0.42s ease both; animation-delay: 40ms; }
 .shell-enter .content { animation: shell-in 0.42s ease both; animation-delay: var(--stagger-main, 80ms); }
 @keyframes shell-in {
   from { opacity: 0; transform: translateY(var(--page-offset, 14px)); }
   to { opacity: 1; transform: none; }
 }
-/* 退出：工作台淡出并轻微下移 */
-.shell.exiting .sidebar,
-.shell.exiting .content,
-.shell.exiting .mobile-topbar {
+/* ---- 退出：工作台淡出并轻微下移 ---- */
+.shell.exiting .rail,
+.shell.exiting .cmd-bar,
+.shell.exiting .content {
   opacity: 0; transform: translateY(12px);
   transition: opacity 0.3s ease, transform 0.3s ease;
   pointer-events: none;
 }
-/* 星域垫底：内容区抬到星域之上 */
-.sidebar, .content { position: relative; z-index: 1; }
-@media (prefers-reduced-motion: reduce) {
-  .shell-enter .sidebar, .shell-enter .mobile-topbar, .shell-enter .content { animation-duration: 0.25s; animation-delay: 0ms; }
-  .shell.exiting .sidebar, .shell.exiting .content, .shell.exiting .mobile-topbar { transition-duration: 0.15s; }
-}
-
-.mobile-topbar {
-  display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 40;
-  height: 52px; align-items: center; gap: 12px; padding: 0 16px;
-  background: rgba(16, 16, 18, 0.85); border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.sidebar {
-  width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
-  background: rgba(16, 16, 18, 0.75); border-right: 1px solid rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-}
-.brand {
-  display: flex; align-items: center; gap: 10px; padding: 20px 16px;
-  border-bottom: 1px solid var(--hairline-soft); cursor: pointer;
-}
-.brand-logo { display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-.brand-name { font-size: 16px; font-weight: 600; letter-spacing: -0.2px; }
-.brand-sub { font-size: 11px; color: var(--stone); }
-
-.nav { flex: 1; padding: 12px 10px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
-.nav-item {
-  display: flex; align-items: center; gap: 10px;
-  padding: 9px 12px; border-radius: var(--radius-md);
-  color: var(--slate); font-size: 14px; font-weight: 500; transition: all 0.15s ease;
-}
-.nav-item:hover { background: var(--surface); color: var(--ink); }
-.nav-item.active { background: var(--tint-peach); color: var(--primary); }
-.nav-divider { height: 1px; background: var(--hairline-soft); margin: 8px 6px; }
-/* 新公告未读角标 */
-.nav-badge {
-  margin-left: auto; min-width: 17px; height: 17px; padding: 0 5px;
-  border-radius: 999px; background: var(--error); color: #fff;
-  font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
-}
-.nav-admin { width: 100%; border: none; background: transparent; font-family: inherit; cursor: pointer; color: var(--primary); }
-.nav-admin:hover { background: var(--tint-peach); }
-
-.sidebar-footer { padding: 12px; border-top: 1px solid var(--hairline-soft); }
-/* 用户卡片可点击进入个人设置：负 margin 扩大热区且不改变外部布局 */
-.user-card {
-  display: flex; align-items: center; gap: 10px;
-  padding: 6px; margin: -6px; border-radius: var(--radius-md);
-  cursor: pointer; transition: background 0.15s ease;
-}
-.user-card:hover { background: var(--surface-soft); }
-.user-card:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.avatar-photo { object-fit: cover; }
-/* 游客态头像：灰色人形占位 */
-.avatar-guest { background: var(--surface); color: var(--stone); }
-.user-name { font-size: 13px; font-weight: 600; }
-.user-mail { font-size: 11px; color: var(--stone); }
-.icon-btn {
-  border: none; background: transparent; color: var(--stone);
-  padding: 6px; border-radius: var(--radius-sm); display: flex;
-}
-.icon-btn:hover { background: var(--surface); color: var(--error); }
-/* 退出登录确认弹窗 */
-.modal-sm { max-width: 400px; }
 
 .mask { display: none; }
 
 @media (max-width: 900px) {
-  .mobile-topbar { display: flex; }
-  .sidebar {
-    position: fixed; z-index: 50; top: 0; bottom: 0; left: -260px;
-    transition: left 0.2s ease; box-shadow: var(--shadow-modal);
+  .rail {
+    transform: translateX(-130%); width: 212px;
+    box-shadow: var(--shadow-modal);
   }
-  .sidebar.open { left: 0; }
-  .mask { display: block; position: fixed; inset: 0; background: rgba(15,15,15,0.4); z-index: 45; }
-  .content { padding-top: 52px; }
+  .rail.open { transform: none; }
+  .rail-label, .rail-brand-name { opacity: 1; }
+  .cmd-menu { display: flex; }
+  .mask { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 35; }
 }
-
-.content { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; background: rgba(10, 10, 11, 0.9); }
+@media (prefers-reduced-motion: reduce) {
+  .shell-enter .rail, .shell-enter .cmd-bar, .shell-enter .content { animation-duration: 0.25s; animation-delay: 0ms; }
+  .shell.exiting .rail, .shell.exiting .cmd-bar, .shell.exiting .content { transition-duration: 0.15s; }
+  .rail { transition: none; }
+}
 </style>

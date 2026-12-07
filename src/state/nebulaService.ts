@@ -19,11 +19,21 @@ export interface NebulaApi {
   setDensity: (fraction: number, ms?: number) => void
   projectNode: (node: NebulaNode) => { x: number; y: number } | null
   setUiLocked: (v: boolean) => void
+  setScrollOffset: (v: number) => void
   isBusy: () => boolean
 }
 
 let handlers: NebulaHandlers | null = null
 let api: NebulaApi | null = null
+let scrollOffset = 0
+
+export function setScrollOffset(v: number) {
+  scrollOffset = v
+}
+
+export function getScrollOffset(): number {
+  return scrollOffset
+}
 
 export function registerNebulaHandlers(h: NebulaHandlers | null) {
   handlers = h
