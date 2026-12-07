@@ -193,8 +193,10 @@ function guestDrop(e: DragEvent) {
           <span class="cmd-page">{{ currentPageLabel }}</span>
         </div>
         <div class="cmd-right">
-          <span class="cmd-user">{{ isGuest ? '游客模式' : userProfile.name }}</span>
-          <button class="cmd-act" title="退出登录" aria-label="退出登录" @click="showLogoutConfirm = true"><AppIcon name="logout" :size="16" /></button>
+          <button v-if="!isGuest && role !== 'user'" class="cmd-admin" @click="backToAdmin">
+            <AppIcon name="arrow-left" :size="14" />
+            <span>返回管理端</span>
+          </button>
         </div>
       </header>
 
@@ -310,9 +312,13 @@ function guestDrop(e: DragEvent) {
 .cmd-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cmd-page { font-size: 15px; font-weight: 600; color: #fff; letter-spacing: 0.04em; }
 .cmd-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
-.cmd-user { font-size: 12.5px; color: var(--steel); }
-.cmd-act { border: none; background: transparent; color: var(--stone); cursor: pointer; padding: 6px; border-radius: 8px; display: flex; transition: all 0.15s ease; }
-.cmd-act:hover { background: rgba(255, 255, 255, 0.06); color: var(--error); }
+.cmd-admin {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 6px; font-size: 13px; font-family: inherit;
+  border: 1px solid rgba(255, 107, 53, 0.4); background: transparent; color: #ff6b35;
+  cursor: pointer; transition: background 0.15s ease;
+}
+.cmd-admin:hover { background: rgba(255, 107, 53, 0.1); }
 
 .content {
   flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;

@@ -1595,7 +1595,7 @@ onBeforeUnmount(() => {
 .upload-zone.disabled, .upload-zone.full { pointer-events: none; opacity: 0.55; }
 .upload-icon {
   width: 62px; height: 62px; border-radius: var(--radius-lg);
-  background: var(--tint-sky); color: var(--link-blue);
+  background: var(--tint-sky); color: #9a9a9a;
   display: flex; align-items: center; justify-content: center;
 }
 .upload-text { font-size: 15px; font-weight: 600; color: var(--ink); }
@@ -1937,7 +1937,7 @@ button.cite-chip:hover { background: var(--primary); color: #fff; }
 }
 .source-head { display: flex; align-items: center; gap: 8px; }
 .source-ico {
-  width: 24px; height: 24px; border-radius: 6px; background: var(--tint-sky); color: var(--link-blue);
+  width: 24px; height: 24px; border-radius: 6px; background: var(--tint-sky); color: #9a9a9a;
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
 .source-head b { font-size: 13px; flex: 1; }

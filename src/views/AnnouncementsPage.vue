@@ -156,7 +156,7 @@ watch([keyword, timeFilter], () => {
   font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
 }
 .ann-title {
-  flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: var(--ink-deep);
+  flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700; color: #d8d8d8;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .ann-time { flex-shrink: 0; display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--stone); }

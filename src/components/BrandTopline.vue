@@ -10,6 +10,6 @@
 .brand-topline {
   position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 2100;
   pointer-events: none;
-  background: linear-gradient(100deg, #ff6b35 0%, #ff8c5a 20%, #ffd5c2 45%, #ff6b35 55%, #ff6b35 100%);
+  background: linear-gradient(90deg, #7b3ff2 0%, #ff64c8 45%, #ff6b35 100%);
 }
 </style>

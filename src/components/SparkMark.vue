@@ -15,16 +15,16 @@ defineProps<{ size?: number }>()
       <!-- 主星填充：白 ↔ 紫（品牌紫）缓慢流动 -->
       <linearGradient id="spark-fill" x1="6" y1="5" x2="26" y2="27" gradientUnits="userSpaceOnUse">
         <stop offset="0" stop-color="#ffffff">
-          <animate attributeName="stop-color" values="#ffffff;#e6dfff;#a292f2;#e6dfff;#ffffff" dur="7s" repeatCount="indefinite" />
+          <animate attributeName="stop-color" values="#ffffff;#ffd9c4;#ff7a45;#ffd9c4;#ffffff" dur="7s" repeatCount="indefinite" />
         </stop>
-        <stop offset="1" stop-color="#a292f2">
-          <animate attributeName="stop-color" values="#a292f2;#ffffff;#cfC4f8;#ffffff;#a292f2" dur="7s" repeatCount="indefinite" />
+        <stop offset="1" stop-color="#ff7a45">
+          <animate attributeName="stop-color" values="#ff7a45;#ffffff;#ffd0b3;#ffffff;#ff7a45" dur="7s" repeatCount="indefinite" />
         </stop>
       </linearGradient>
       <!-- 边缘扫光的亮段（两端透明，中段水晶白） -->
       <linearGradient id="spark-glint" x1="0" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
         <stop offset="0" stop-color="#ffffff" stop-opacity="0" />
-        <stop offset="0.5" stop-color="#f4efff" />
+        <stop offset="0.5" stop-color="#fff1e6" />
         <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
       </linearGradient>
     </defs>

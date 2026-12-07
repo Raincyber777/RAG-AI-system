@@ -43,12 +43,12 @@
 
   /* 文字 */
   --ink-deep: rgba(30, 38, 58, 0.9);
-  --ink: #e9ecf5;
-  --charcoal: #c0c5d4;
-  --slate: #949ab0;
-  --steel: #7d8298;
-  --stone: #61667c;
-  --muted: #555a70;
+  --ink: #e8e8e8;
+  --charcoal: #c9c9c9;
+  --slate: #9a9a9a;
+  --steel: #7a7a7a;
+  --stone: #6e6e6e;
+  --muted: #7a7a7a;
   --on-dark: #ffffff;
   --on-dark-muted: #8b8a96;
 
@@ -276,7 +276,7 @@ input[type='range']::-webkit-slider-thumb {
 .table-wrap { border: 1px solid var(--hairline); border-radius: var(--radius-md); overflow: auto; background: var(--canvas); }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
 .table th {
-  text-align: left; font-size: 12px; font-weight: 600; color: var(--steel);
+  text-align: left; font-size: 12px; font-weight: 600; color: var(--slate);
   text-transform: uppercase; letter-spacing: 0.5px;
   padding: 12px 16px; border-bottom: 1px solid var(--hairline); background: var(--surface);
   white-space: nowrap;

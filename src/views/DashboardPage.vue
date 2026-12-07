@@ -27,17 +27,21 @@ const pieEmpty = computed(() => !chartsData.value || chartsData.value.materials.
 const barEmpty = computed(() => !chartsData.value || !chartsData.value.top_points.length)
 const cloudEmpty = computed(() => !chartsData.value || !chartsData.value.cloud.length)
 
-const NOTION_PALETTE = ['#ff8a5c', '#6fa8ff', '#55d187', '#ffbe55', '#9fb2d9', '#ff8a8a']
+const NOTION_PALETTE = ['#FF6B35', '#5B8DD9', '#4CAF7D', '#D9A441', '#9A9A9A', '#6E6E6E']
 
-// 词云：字号按命中次数在 13~28px 线性缩放，颜色循环主题色板
+// 词云：字号按命中次数 13~28px 缩放；橙色单色系按热度分级（热→冷）
+const CLOUD_TIERS = ['#FF6B35', '#FF8F66', '#FFB399', '#9A9A9A']
 const cloudWords = computed(() => {
-  const list = chartsData.value?.cloud ?? []
+  const list = [...(chartsData.value?.cloud ?? [])].sort((a, b) => b.count - a.count)
   const max = Math.max(...list.map((w) => w.count), 1)
-  return list.map((w, i) => ({
-    t: w.text,
-    s: Math.round(13 + (w.count / max) * 15),
-    c: NOTION_PALETTE[i % NOTION_PALETTE.length]!,
-  }))
+  return list.map((w, i) => {
+    const tier = Math.min(3, Math.floor((i / Math.max(list.length, 1)) * 4))
+    return {
+      t: w.text,
+      s: Math.round(13 + (w.count / max) * 15),
+      c: CLOUD_TIERS[tier]!,
+    }
+  })
 })
 
 // ---------- ECharts：先建空实例保证布局，真实数据由 applyCharts 灌入 ----------
@@ -59,8 +63,8 @@ function applyCharts(d: DashboardCharts) {
   trend?.setOption({
     grid: { top: 36, left: 44, right: 16, bottom: 28 },
     tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: d.daily.map((p) => p.date), axisLine: { lineStyle: { color: '#c8c4be' } }, axisLabel: { color: '#787671' } },
-    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#ede9e4' } }, axisLabel: { color: '#787671' } },
+    xAxis: { type: 'category', data: d.daily.map((p) => p.date), axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.08)' } }, axisLabel: { color: '#7a7a7a' } },
+    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.08)' } }, axisLabel: { color: '#7a7a7a' } },
     series: [
       {
         name: '追问量',
@@ -83,14 +87,14 @@ function applyCharts(d: DashboardCharts) {
   // 环形：上传材料类型占比（0 值类不进图，避免空扇区与图例噪音）
   pie?.setOption({
     tooltip: { trigger: 'item', formatter: '{b}: {c} 份 ({d}%)' },
-    legend: { bottom: 0, icon: 'circle', textStyle: { color: '#5d5b54', fontSize: 12 } },
+    legend: { bottom: 0, icon: 'circle', textStyle: { color: '#9a9a9a', fontSize: 12 } },
     color: NOTION_PALETTE,
     series: [
       {
         type: 'pie',
         radius: ['52%', '74%'],
         center: ['50%', '44%'],
-        itemStyle: { borderColor: '#121216', borderWidth: 2, borderRadius: 6 },
+        itemStyle: { borderColor: '#0b0f1c', borderWidth: 2, borderRadius: 6 },
         label: { show: false },
         data: d.materials.filter((m) => m.value > 0),
       },
@@ -108,7 +112,7 @@ function applyCharts(d: DashboardCharts) {
       inverse: true,
       axisLine: { show: false },
       axisTick: { show: false },
-      axisLabel: { color: '#37352f', fontSize: 12.5, formatter: (v: string) => (v.length > 8 ? v.slice(0, 8) + '…' : v) },
+      axisLabel: { color: '#9a9a9a', fontSize: 12.5, formatter: (v: string) => (v.length > 8 ? v.slice(0, 8) + '…' : v) },
     },
     series: [
       {
@@ -117,7 +121,7 @@ function applyCharts(d: DashboardCharts) {
         barWidth: 14,
         itemStyle: { borderRadius: 7, color: '#ff6b35' },
         showBackground: true,
-        backgroundStyle: { color: '#ede9e4', borderRadius: 7 },
+        backgroundStyle: { color: 'rgba(255, 255, 255, 0.06)', borderRadius: 7 },
       },
     ],
   })
@@ -253,7 +257,7 @@ onBeforeUnmount(() => {
 .metric-num { font-size: 30px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
 .metric-unit { font-size: 13px; font-weight: 500; margin-left: 4px; color: var(--slate); }
 .metric-label { font-size: 13px; font-weight: 600; margin-top: 8px; }
-.metric-delta { font-size: 11.5px; color: var(--slate); opacity: 0.8; margin-top: 2px; }
+.metric-delta { font-size: 11.5px; color: var(--slate); margin-top: 2px; }
 
 .chart-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .chart-card { display: flex; flex-direction: column; }

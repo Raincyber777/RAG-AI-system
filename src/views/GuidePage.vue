@@ -239,32 +239,34 @@ const faqView = ref<{ q: string; a: string } | null>(null)
 /* 三步曲横幅：深色墨面板取代大色块，右侧一团品牌紫微光做呼吸感 */
 .banner {
   border-radius: var(--radius-lg); padding: 26px 28px; margin-bottom: 32px;
-  background: linear-gradient(135deg, #121018 0%, #1d1830 58%, #29204a 100%);
+  background: linear-gradient(135deg, rgba(255, 107, 53, 0.12) 0%, rgba(255, 107, 53, 0.06) 58%, rgba(255, 107, 53, 0.04) 100%);
   color: #f5f3fc;
-  box-shadow: 0 12px 32px -16px rgba(23, 18, 42, 0.55);
+  box-shadow: 0 12px 32px -16px rgba(4, 8, 20, 0.5);
+  border: 1px solid rgba(255, 107, 53, 0.2);
   position: relative; overflow: hidden;
   animation: rise-in 0.4s ease backwards;
 }
 .banner::before {
   content: ''; position: absolute; top: -40%; right: -12%; width: 340px; height: 340px;
-  background: radial-gradient(closest-side, rgba(126, 96, 255, 0.28), transparent 70%);
+  background: radial-gradient(closest-side, rgba(255, 107, 53, 0.16), transparent 70%);
   pointer-events: none;
 }
 .banner > * { position: relative; }
 .banner .h4 { color: #f5f3fc; }
 .banner-head { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; margin-bottom: 20px; }
+.banner-head svg { color: #ff6b35; }
 .step-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .step { animation: rise-in 0.4s ease backwards; }
 .step:nth-child(2) { animation-delay: 90ms; }
 .step:nth-child(3) { animation-delay: 180ms; }
 .step-num {
-  width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, 0.14);
-  border: 1px solid rgba(255, 255, 255, 0.22); color: #fff;
+  width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 107, 53, 0.15);
+  border: 1px solid #ff6b35; color: #ff6b35;
   font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
 }
 .step-desc { font-size: 13px; color: rgba(245, 243, 252, 0.72); line-height: 1.65; margin-top: 6px; }
-.step-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: #bcaaff; }
-.step-link:hover { color: #d4c6ff; text-decoration: underline; }
+.step-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: #ff6b35; }
+.step-link:hover { color: #ff8a5c; text-decoration: underline; }
 
 /* 板块导览：中性白卡 + 细描边 + 底部柔影，颜色只留在图标芯片上；
    悬浮抬升、图标微放大、逐卡交错入场 */
