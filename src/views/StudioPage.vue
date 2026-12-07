@@ -16,6 +16,7 @@ import AppSelect from '@/components/AppSelect.vue'
 import { addClassNote, findNote, updateNote, removeClassNote, courseList, addCourse, classNotes, removeCourse, renameCourse, ensureNotesLoaded, noteFromApi } from '@/store/study'
 import { currentUser } from '@/store/auth'
 import { recentlyWarped } from '@/state/spaceWarp'
+import GlowDot from '@/components/GlowDot.vue'
 import { notesApi, type ApiNote } from '@/api'
 import { ApiError } from '@/api/http'
 import { wrongBook } from '@/store/quiz'
@@ -1094,7 +1095,7 @@ onBeforeUnmount(() => {
     <!-- 页头 -->
     <header class="page-head">
       <div>
-        <h1 class="h2">课堂纪要工作台</h1>
+        <h1 class="h2"><GlowDot :size="8" color="#ff6b35" pulse class="title-anchor" />课堂纪要工作台</h1>
         <p class="text-sm">上传课堂音频、板书照片、PPT 或讲义，Agent 自动转写、理解并生成可追问的结构化纪要</p>
       </div>
       <div class="stat-chips">
@@ -1375,7 +1376,7 @@ onBeforeUnmount(() => {
 
           <!-- 空态 -->
           <div v-if="genState === 'idle' && !note" class="note-empty">
-            <div class="note-empty-icon"><AppIcon name="spark" :size="26" /></div>
+            <div class="note-empty-icon"><GlowDot dim :size="14" color="#ff6b35" /><AppIcon name="spark" :size="26" /></div>
             <div class="h4">纪要将在这里生成</div>
             <p class="text-sm">按「课程主题 / 核心知识点 / 重要定义与公式 / 重点问题」自动生成<br />课堂中没有的内容会自动省略</p>
           </div>
@@ -1538,6 +1539,8 @@ onBeforeUnmount(() => {
 <style scoped>
 .page { padding: 28px 32px 48px; max-width: 1280px; width: 100%; margin: 0 auto; }
 .warp-enter { animation: warp-page-in 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) var(--stagger-main, 80ms) both; }
+.title-anchor { margin-right: 10px; vertical-align: -1px; }
+.note-empty-icon .glow-dot { margin-right: 8px; vertical-align: -4px; }
 @keyframes warp-page-in {
   from { opacity: 0.25; transform: translateX(var(--enter-x, 0px)) translateY(var(--page-offset, 14px)); }
   to { opacity: 1; transform: none; }

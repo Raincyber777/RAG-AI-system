@@ -34,12 +34,12 @@
   --tint-gray: rgba(255, 255, 255, 0.06);
 
   /* 表面 */
-  --canvas: #121216;
+  --canvas: rgba(18, 18, 22, 0.92);
   --surface: #18181d;
   --surface-soft: #1e1e24;
-  --hairline: rgba(255, 255, 255, 0.08);
-  --hairline-soft: rgba(255, 255, 255, 0.06);
-  --hairline-strong: rgba(255, 255, 255, 0.16);
+  --hairline: rgba(255, 255, 255, 0.06);
+  --hairline-soft: rgba(255, 255, 255, 0.05);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
 
   /* 文字 */
   --ink-deep: #26262c;
@@ -78,7 +78,7 @@
   --brand: #ff6b35;
   --brand-soft: rgba(255, 107, 53, 0.12);
   --bg-soft: #18181d;
-  --line: rgba(255, 255, 255, 0.12);
+  --line: rgba(255, 255, 255, 0.06);
   --ink-2: #a6a5b0;
   --danger: #ff6b6b;
   --danger-soft: rgba(255, 107, 107, 0.12);

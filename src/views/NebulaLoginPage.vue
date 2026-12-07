@@ -11,7 +11,8 @@ import PolicyModal from '@/components/PolicyModal.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
-import { useNebulaNav, easeInOutCubic } from '@/composables/useNebulaNav'
+import { easeInOutCubic } from '@/composables/useNebulaNav'
+import { registerNebulaHandlers, getNebula } from '@/state/nebulaService'
 import { login as authLogin, register as authRegister } from '@/store/auth'
 import { beginEnter, settleWarp, WARP_PARAMS } from '@/state/spaceWarp'
 import { authApi, faqApi, type CodeChannel } from '@/api'
@@ -20,14 +21,14 @@ import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/polici
 
 const route = useRoute()
 const router = useRouter()
-const host = ref<HTMLElement | null>(null)
+
 const active = ref<NebulaNode | null>(null)
 const bubbleOpen = ref(false)
 const bubblePos = reactive({ left: '0px', top: '0px', origin: 'top left', above: false })
 const bubbleShown = ref(false)
 const loginTab = ref<'login' | 'register'>('login')
 const isMobileRef = ref(false)
-let nav: ReturnType<typeof useNebulaNav> | null = null
+
 
 /* ---------- 表单状态 ---------- */
 type LoginType = 'email' | 'phone'
@@ -138,7 +139,7 @@ const GAP = 40
 function positionBubble(nodeName: string) {
   const node = NAV_NODES.find((n) => n.name === nodeName)
   if (!node) return
-  const pt = nav?.projectNode(node)
+  const pt = getNebula()?.projectNode(node)
   const vw = window.innerWidth
   const vh = window.innerHeight
   if (!pt || isMobileRef.value) {
@@ -191,7 +192,7 @@ function openBubbleFor(name: string) {
       bubbleShown.value = true
     })
   })
-  nav?.setUiLocked(true)
+  getNebula()?.setUiLocked(true)
 }
 
 /* ---------- 标题悬停（JS 驱动：hero-title 为 PE none，:hover 不生效） ---------- */
@@ -216,8 +217,8 @@ function closeBubble(flyBack = true) {
   active.value = null
   activeSection.value = null
   flying.value = false
-  nav?.setUiLocked(false)
-  if (flyBack) nav?.goOverview()
+  getNebula()?.setUiLocked(false)
+  if (flyBack) getNebula()?.goOverview()
 }
 
 function startLogin() {
@@ -229,7 +230,7 @@ function startLogin() {
   }
   authError.value = ''
   flying.value = true
-  nav?.focusNode(node, false, 1200)
+  getNebula()?.focusNode(node, false, 1200)
 }
 
 /* ---------- 右上角板块导航（FAB + 下拉菜单） ---------- */
@@ -289,7 +290,7 @@ watch(isOpen, (v) => {
 
 /** 菜单跳转：关菜单/已有弹窗 → 900ms easeInOutCubic 飞抵节点 → onArrive 开气泡 */
 function menuJump(id: string) {
-  if (nav?.isBusy()) return
+  if (getNebula()?.isBusy()) return
   if (activeSection.value === id && bubbleOpen.value) {
     isOpen.value = false
     return
@@ -301,7 +302,7 @@ function menuJump(id: string) {
   authError.value = ''
   flying.value = true
   activeSection.value = id
-  nav?.focusNode(node, false, 900, easeInOutCubic)
+  getNebula()?.focusNode(node, false, 900, easeInOutCubic)
 }
 
 /* ---------- 表单提交 ---------- */
@@ -339,7 +340,7 @@ async function submitLogin() {
     // 安静转场：登录页内容淡出（星域保留）→ 暗纱交叉 → 路由切换 → 沉淀
     leaving.value = true
     beginEnter()
-    nav?.pulseStars()
+    getNebula()?.pulseStars()
     window.setTimeout(() => {
       finish()
       settleWarp()
@@ -439,7 +440,7 @@ async function submitRegister() {
     }
     leaving.value = true
     beginEnter()
-    nav?.pulseStars()
+    getNebula()?.pulseStars()
     window.setTimeout(() => {
       regFinish()
       settleWarp()
@@ -479,12 +480,9 @@ watch(regEmail, () => {
 })
 
 onMounted(() => {
-  if (!host.value) return
   window.addEventListener('pointermove', onGlobalPointerMove, { passive: true })
-  nav = useNebulaNav({
-    host: host.value,
-    nodes: NAV_NODES,
-    isAuthed,
+  // 星域为全局常驻单例（NebulaBackground），本页只注册到达/离开回调
+  registerNebulaHandlers({
     onArrive: (n) => {
       active.value = n
       activeSection.value = n.name
@@ -510,12 +508,13 @@ onMounted(() => {
     onBlocked: (n) => {
       showToast(`「${n.label}」需要登录后才能探索`, 'error')
     },
+    isAuthed,
   })
-  isMobileRef.value = nav.isMobile
+  isMobileRef.value = window.innerWidth < 900 || window.matchMedia('(pointer: coarse)').matches
   window.addEventListener('resize', onViewportResize)
   const q = typeof route.query.node === 'string' ? route.query.node : ''
   const target = NAV_NODES.find((n) => n.name === q)
-  if (target) nav.focusNode(target, true)
+  if (target) getNebula()?.focusNode(target, true)
   // 首次进入播放一次 FAB 弹跳提示（reduced-motion 不播）
   if (!sessionStorage.getItem('nv_fab_hint') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     sessionStorage.setItem('nv_fab_hint', '1')
@@ -530,14 +529,12 @@ onBeforeUnmount(() => {
   cancelMenuClose()
   document.removeEventListener('pointerdown', onDocPointerDown, true)
   document.removeEventListener('keydown', onDocKeydown, true)
-  nav?.dispose()
-  nav = null
+  registerNebulaHandlers(null)
 })
 </script>
 
 <template>
   <div class="nebula-page" :class="{ 'is-flying': flying, leaving: leaving }">
-    <div ref="host" class="nv-host"></div>
     <div class="nv-vignette"></div>
 
     <div class="hero-title" :class="{ dim: active, hovered: heroHovered }">
@@ -826,7 +823,7 @@ onBeforeUnmount(() => {
 </style>
 
 <style scoped>
-.nebula-page { position: relative; width: 100vw; height: 100vh; overflow: hidden; background: #0a0a0b; animation: nebula-page-in 0.45s ease both; }
+.nebula-page { position: relative; z-index: 1; width: 100vw; height: 100vh; overflow: hidden; background: transparent; pointer-events: none; animation: nebula-page-in 0.45s ease both; }
 @keyframes nebula-page-in { from { opacity: 0; } to { opacity: 1; } }
 /* 进站转场：页面内容淡出让位给星域（canvas 星点保留），配合暗纱交叉 */
 .nebula-page.leaving .hero-title,
@@ -926,6 +923,7 @@ onBeforeUnmount(() => {
 
 /* ===== 业务节点面板 ===== */
 .nv-panel {
+  pointer-events: auto;
   position: absolute; right: 6vw; top: 50%; transform: translateY(-50%); z-index: 6;
   width: min(380px, 86vw); box-sizing: border-box; padding: 28px 30px;
   background: rgba(14, 14, 15, 0.8); border: 1px solid rgba(255, 255, 255, 0.14);
@@ -1294,6 +1292,7 @@ onBeforeUnmount(() => {
 
 /* ===== 右上角板块导航（FAB + 下拉菜单） ===== */
 .nv-fab {
+  pointer-events: auto;
   position: fixed; top: 28px; right: 32px; z-index: 100;
   width: 52px; height: 52px; padding: 0; border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.3);

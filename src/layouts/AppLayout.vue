@@ -20,9 +20,9 @@ import FloatingChat from '@/components/FloatingChat.vue'
 const router = useRouter()
 const route = useRoute()
 const sidebarOpen = ref(false)
-import StarfieldCanvas from '@/components/StarfieldCanvas.vue'
+import BrandTopline from '@/components/BrandTopline.vue'
+import GlowDot from '@/components/GlowDot.vue'
 import { WARP_PARAMS, dimJump, recentlyWarped } from '@/state/spaceWarp'
-const starfieldRef = ref<InstanceType<typeof StarfieldCanvas> | null>(null)
 const shellEnter = recentlyWarped() || route.query.sso === '1'
 const shellExiting = ref(false)
 
@@ -47,10 +47,6 @@ function badgeText(n: number) {
 // 新公告角标：登录后拉取；游客 → 注册/登录（isGuest true→false）后重新拉取
 onMounted(() => {
   if (!isGuest.value) void refreshUnread()
-})
-// 从管理端切回：星域短暂增强后沉淀
-onMounted(() => {
-  if (route.query.sso === '1') starfieldRef.value?.boost()
 })
 watch(isGuest, (g, old) => {
   if (old && !g) void refreshUnread()
@@ -125,7 +121,7 @@ function guestDrop(e: DragEvent) {
     @dragover.capture="guestDragOver"
     @drop.capture="guestDrop"
   >
-    <StarfieldCanvas ref="starfieldRef" />
+    <BrandTopline />
     <!-- 移动端顶栏 -->
     <header class="mobile-topbar" data-guest-allow>
       <button class="btn-ghost btn" @click="sidebarOpen = !sidebarOpen"><AppIcon name="menu" /></button>
@@ -153,6 +149,7 @@ function guestDrop(e: DragEvent) {
           :class="{ active: route.path === n.path }"
           @click="sidebarOpen = false"
         >
+          <GlowDot v-if="route.path === n.path" :size="6" color="#ff6b35" pulse />
           <AppIcon :name="n.icon" :size="17" />
           <span>{{ n.label }}</span>
           <!-- 新公告角标：公告管理导航上的未读数 -->
@@ -236,7 +233,7 @@ function guestDrop(e: DragEvent) {
 </template>
 
 <style scoped>
-.shell { display: flex; height: 100%; background: var(--surface-soft); }
+.shell { position: relative; z-index: 1; display: flex; height: 100%; background: transparent; }
 /* 进站入场：侧栏/顶栏/主内容 0/40/80ms stagger，上移淡入 */
 .shell-enter .sidebar { animation: shell-in 0.42s ease both; animation-delay: 0ms; }
 .shell-enter .mobile-topbar { animation: shell-in 0.42s ease both; animation-delay: var(--stagger-main, 80ms); }
@@ -263,12 +260,13 @@ function guestDrop(e: DragEvent) {
 .mobile-topbar {
   display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 40;
   height: 52px; align-items: center; gap: 12px; padding: 0 16px;
-  background: var(--canvas); border-bottom: 1px solid var(--hairline);
+  background: rgba(16, 16, 18, 0.85); border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .sidebar {
   width: 232px; flex-shrink: 0; display: flex; flex-direction: column;
-  background: var(--canvas); border-right: 1px solid var(--hairline);
+  background: rgba(16, 16, 18, 0.75); border-right: 1px solid rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
 .brand {
   display: flex; align-items: center; gap: 10px; padding: 20px 16px;
@@ -331,5 +329,5 @@ function guestDrop(e: DragEvent) {
   .content { padding-top: 52px; }
 }
 
-.content { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.content { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; background: rgba(10, 10, 11, 0.9); }
 </style>

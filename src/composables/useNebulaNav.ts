@@ -23,6 +23,8 @@ export interface NebulaNavOptions {
   onBlocked?: (node: NebulaNode) => void
   isAuthed?: () => boolean
   reducedMotion?: () => boolean
+  /** 星域可交互性（登录路由 true）：false 时节点标签隐藏且不响应指针 */
+  interactive?: () => boolean
 }
 
 const BG = 0x0a0a0b
@@ -111,9 +113,15 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       uniform float uTime;
       uniform float uPixelRatio;
       uniform float uScale;
+      uniform float uCutoff;
       varying float vAlpha;
       varying vec3 vColor;
       void main() {
+        if (aOffset > uCutoff) {
+          gl_PointSize = 0.0;
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          return;
+        }
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         float breath = 0.75 + 0.25 * sin(uTime * 1.3 + aOffset);
         gl_PointSize = min(aSize * uPixelRatio * breath * (uScale / -mv.z), 26.0);
@@ -144,6 +152,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
         uPixelRatio: { value: dpr },
         uBright: { value: bright },
         uScale: { value: sizeScale },
+        uCutoff: { value: Math.PI * 2 },
         uOpacity: { value: reduced() ? 1 : 0 },
       },
       vertexShader: starVertex,
@@ -181,7 +190,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       targetPositions[idx * 3 + 1] = n.pos[1]
       targetPositions[idx * 3 + 2] = n.pos[2]
       size[idx] = n.name === 'login' ? 7 : 4
-      off[idx] = Math.random() * Math.PI * 2
+      off[idx] = Math.PI * 2 + k * 0.1 // 功能节点永不参与密度剔除
       col[idx * 3] = nodeColor.r
       col[idx * 3 + 1] = nodeColor.g
       col[idx * 3 + 2] = nodeColor.b
@@ -473,6 +482,22 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     startFlight(rig, instant, duration, ease)
   }
 
+  /** 粒子密度（0~1，剔除比例 = 1-密度）：400ms 补间，功能节点永不剔除 */
+  let cutoffTween = 0
+  function setDensity(fraction: number, ms = 400) {
+    cancelAnimationFrame(cutoffTween)
+    const uCutoff = starMat.uniforms.uCutoff as THREE.IUniform<number>
+    const from = uCutoff.value
+    const to = Math.PI * 2 * Math.min(1, Math.max(0, fraction))
+    const t0 = performance.now()
+    const step = () => {
+      const p = Math.min((performance.now() - t0) / ms, 1)
+      uCutoff.value = from + (to - from) * p
+      if (p < 1) cutoffTween = requestAnimationFrame(step)
+    }
+    cutoffTween = requestAnimationFrame(step)
+  }
+
   /** 登录进站：星点亮度轻脉冲（克制增强，350ms 自回归零，无爆闪） */
   let pulseRaf = 0
   function pulseStars() {
@@ -572,6 +597,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const onClick = () => {
     lastInteract = performance.now()
     if (drag.moved) return
+    if (opts.interactive && !opts.interactive()) return
     if (mode === 'overview' && hovered) focusNode(hovered.def)
   }
 
@@ -626,13 +652,14 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.labelEl.style.setProperty('--y', `${Math.round(tY)}px`)
       const nx = tX / hw
       const ny = tY / hh
-      const hidden = camSpace.z > 0 || v.x < -1.02 || v.x > 1.02 || v.y < -1.02 || v.y > 1.02
+      const interactive = opts.interactive?.() ?? true
+      const hidden = !interactive || camSpace.z > 0 || v.x < -1.02 || v.x > 1.02 || v.y < -1.02 || v.y > 1.02
       const inside = nx > 0.3 && nx < 0.7 && ny > 0.25 && ny < 0.7
       const notTarget = flight !== null && flight.rig !== rig
       const target = hidden || inside || notTarget ? '0' : '1'
       if (rig.labelEl.style.opacity !== target) {
         rig.labelEl.style.opacity = target
-        rig.labelEl.style.pointerEvents = target === '1' ? 'auto' : 'none'
+        rig.labelEl.style.pointerEvents = target === '1' && interactive ? 'auto' : 'none'
       }
     }
   }
@@ -790,6 +817,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   function dispose() {
     cancelAnimationFrame(raf)
     cancelAnimationFrame(pulseRaf)
+    cancelAnimationFrame(cutoffTween)
     document.removeEventListener('visibilitychange', onVisibility)
     ro.disconnect()
     host.removeEventListener('pointerdown', onPointerDown)
@@ -820,5 +848,5 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     labelLayer.remove()
   }
 
-  return { focusNode, goOverview, pulseStars, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
+  return { focusNode, goOverview, pulseStars, setDensity, dispose, isMobile, projectNode, setUiLocked, isBusy: () => mode === 'flying' }
 }

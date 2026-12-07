@@ -124,6 +124,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .policy-mask {
   position: fixed; inset: 0; z-index: 120;
+  pointer-events: auto;
   background: rgba(10, 21, 48, 0.5); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
   display: flex; padding: 24px; overflow-y: auto;
 }
