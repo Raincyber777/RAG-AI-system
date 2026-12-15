@@ -13,18 +13,18 @@ const uid = Math.random().toString(36).slice(2, 8)
 <template>
   <svg :width="size || 26" :height="size || 26" viewBox="0 0 32 32" fill="none" class="logo-mark" aria-hidden="true">
     <defs>
-      <!-- 深空方砖：左上微亮 → 右下深黑蓝 -->
+      <!-- 品牌方砖：智慧蓝深海军，左上微亮 → 右下深 -->
       <linearGradient :id="`lm-tile-${uid}`" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#2b1c12" />
-        <stop offset="1" stop-color="#190f08" />
+        <stop stop-color="#1d3a6e" />
+        <stop offset="1" stop-color="#0f1f3a" />
       </linearGradient>
-      <!-- 主星填充：淡紫水晶 ↔ 亮紫缓慢流动 -->
+      <!-- 主星填充：浅蓝水晶 ↔ 智慧蓝缓慢流动 -->
       <linearGradient :id="`lm-star-${uid}`" x1="9" y1="6" x2="25" y2="25" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#ffd9c4">
-          <animate attributeName="stop-color" values="#ffd9c4;#ffab7e;#ff7a45;#ffab7e;#ffd9c4" dur="6s" repeatCount="indefinite" />
+        <stop stop-color="#dfe9ff">
+          <animate attributeName="stop-color" values="#dfe9ff;#9dbcff;#4d7bff;#9dbcff;#dfe9ff" dur="6s" repeatCount="indefinite" />
         </stop>
-        <stop offset="1" stop-color="#ff7a45">
-          <animate attributeName="stop-color" values="#ff7a45;#ffd9c4;#ffab7e;#ffd9c4;#ff7a45" dur="6s" repeatCount="indefinite" />
+        <stop offset="1" stop-color="#315efb">
+          <animate attributeName="stop-color" values="#315efb;#dfe9ff;#9dbcff;#dfe9ff;#315efb" dur="6s" repeatCount="indefinite" />
         </stop>
       </linearGradient>
     </defs>
@@ -44,7 +44,7 @@ const uid = Math.random().toString(36).slice(2, 8)
       <path
         class="lm-mini"
         d="M0 -2.6C0.25 -1 1 -0.25 2.6 0C1 0.25 0.25 1 0 2.6C-0.25 1 -1 0.25 -2.6 0C-1 -0.25 -0.25 -1 0 -2.6Z"
-        fill="#ffcf9e"
+        fill="#9db9ff"
       >
         <animate attributeName="opacity" values="0;0;0.95;0;0" keyTimes="0;0.38;0.47;0.58;1" dur="4.6s" repeatCount="indefinite" />
       </path>
@@ -80,7 +80,7 @@ const uid = Math.random().toString(36).slice(2, 8)
   55% { transform: rotate(34deg) scale(1.12); }
 }
 @keyframes lm-glow {
-  0%, 100% { filter: drop-shadow(0 0 2px rgba(150, 134, 240, 0.28)); }
-  50% { filter: drop-shadow(0 0 7px rgba(178, 164, 250, 0.55)); }
+  0%, 100% { filter: drop-shadow(0 0 2px rgba(49, 94, 251, 0.25)); }
+  50% { filter: drop-shadow(0 0 7px rgba(93, 133, 251, 0.5)); }
 }
 </style>

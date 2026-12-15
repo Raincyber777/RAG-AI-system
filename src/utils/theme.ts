@@ -24,7 +24,8 @@ export function applyThemeToDom() {
   document.documentElement.dataset.theme = theme.value
 }
 
-/** 图表色（echarts 不读 CSS 变量，按主题给 JS 值） */
+/** 图表色（echarts 不读 CSS 变量，按主题给 JS 值）
+ *  浅色板：智慧蓝主系列 / 科技紫辅助 / 青绿正向；词云蓝色单色系按热度四级 */
 export const CHART_COLORS: Record<Theme, {
   accent: string; blue: string; green: string; yellow: string
   grid: string; axis: string; track: string; label: string; border: string
@@ -37,10 +38,10 @@ export const CHART_COLORS: Record<Theme, {
     cloud: ['#FF6B35', '#FF8F66', '#FFB399', '#9A9A9A'],
   },
   light: {
-    accent: '#E85D2A', blue: '#4A7BC8', green: '#3E9E6E', yellow: '#C8912F',
-    grid: 'rgba(0, 0, 0, 0.08)', axis: '#7a7a7a', track: 'rgba(0, 0, 0, 0.06)',
-    label: '#6b6b6b', border: '#ffffff',
-    cloud: ['#E85D2A', '#F0754F', '#F49B6B', '#9A9A9A'],
+    accent: '#315EFB', blue: '#7666D8', green: '#14B8A6', yellow: '#D9A441',
+    grid: 'rgba(23, 43, 77, 0.08)', axis: '#94A3B8', track: 'rgba(23, 43, 77, 0.06)',
+    label: '#64748B', border: '#E6EBF2',
+    cloud: ['#315EFB', '#5B82E8', '#8DA8D5', '#94A3B8'],
   },
 }
 

@@ -15,14 +15,14 @@ const steps = [
 ]
 
 const boards = [
-  { icon: 'spark', tint: 'tint-peach', name: '课堂纪要工作台', desc: '核心板块。多模态上传 + Agent 工作流可视化 + 结构化纪要流式生成：支持文件夹 / zip 打包批量上传、多份材料批量排队并逐份设置主题与课程，中途停止即取消排队任务，刷新浏览器不丢上传队列，完成后一键导出 Markdown。' },
-  { icon: 'chat', tint: 'tint-peach', name: '智能问答', desc: '知识库优先的多轮问答：先检索课堂纪要作答，覆盖不足时自动补充经审核的外部网络知识并标注「补充自外部知识」。回答下方展示引用来源卡片（录音时间点 / 纪要片段 / 外部网页链接），可点赞 / 重新生成，支持语音提问与附件上传；每份纪要的提问自动归档为课内专属会话，新对话还会随机推荐不同方向的提问建议。' },
-  { icon: 'book', tint: 'tint-peach', name: '我的纪要', desc: '所有课堂纪要的卡片视图：查看回放原文、继续追问、导出 Markdown、删除。工作台新生成的纪要会实时出现在这里。' },
-  { icon: 'edit', tint: 'tint-peach', name: '自创题练习', desc: '基于已完成的课堂纪要自动出题：选择题（随机单选 / 多选 / 不定项）、判断、填空、简答，可按课程与章节筛选；作答后即时批改并展示解析，错题自动进入错题本，支持按章节重练与分页浏览。' },
-  { icon: 'chart', tint: 'tint-peach', name: '数据看板', desc: '个人学习数据一页看清：课堂总数、累计追问、练习题量、错题数四项指标，加上每日追问趋势、材料类型占比、高频知识点排行与热门追问词云；看板展示的是你本人的学习数据，管理员看到的也是自己的。' },
-  { icon: 'sliders', tint: 'tint-peach', name: '个人设置', desc: '维护个人资料、头像、手机号 / 邮箱与登录密码。处理与生成参数由系统统一按最佳配置运行，无需手动调整。' },
-  { icon: 'flag', tint: 'tint-peach', name: '问题反馈', desc: '遇到 Bug 或有建议？填写标题与描述、附上截图提交即可，提交后会收到确认提示。' },
-  { icon: 'horn', tint: 'tint-peach', name: '公告管理', desc: '平台公告与最新通知集中查看：新公告通过侧边栏角标与登录弹窗提醒一次，支持搜索与按时间筛选，浏览后角标自动清除。' },
+  { icon: 'spark', tint: 'tint-lavender', name: '课堂纪要工作台', desc: '核心板块。多模态上传 + Agent 工作流可视化 + 结构化纪要流式生成：支持文件夹 / zip 打包批量上传、多份材料批量排队并逐份设置主题与课程，中途停止即取消排队任务，刷新浏览器不丢上传队列，完成后一键导出 Markdown。' },
+  { icon: 'chat', tint: 'tint-lavender', name: '智能问答', desc: '知识库优先的多轮问答：先检索课堂纪要作答，覆盖不足时自动补充经审核的外部网络知识并标注「补充自外部知识」。回答下方展示引用来源卡片（录音时间点 / 纪要片段 / 外部网页链接），可点赞 / 重新生成，支持语音提问与附件上传；每份纪要的提问自动归档为课内专属会话，新对话还会随机推荐不同方向的提问建议。' },
+  { icon: 'book', tint: 'tint-lavender', name: '我的纪要', desc: '所有课堂纪要的卡片视图：查看回放原文、继续追问、导出 Markdown、删除。工作台新生成的纪要会实时出现在这里。' },
+  { icon: 'edit', tint: 'tint-lavender', name: '自创题练习', desc: '基于已完成的课堂纪要自动出题：选择题（随机单选 / 多选 / 不定项）、判断、填空、简答，可按课程与章节筛选；作答后即时批改并展示解析，错题自动进入错题本，支持按章节重练与分页浏览。' },
+  { icon: 'chart', tint: 'tint-lavender', name: '数据看板', desc: '个人学习数据一页看清：课堂总数、累计追问、练习题量、错题数四项指标，加上每日追问趋势、材料类型占比、高频知识点排行与热门追问词云；看板展示的是你本人的学习数据，管理员看到的也是自己的。' },
+  { icon: 'sliders', tint: 'tint-lavender', name: '个人设置', desc: '维护个人资料、头像、手机号 / 邮箱与登录密码。处理与生成参数由系统统一按最佳配置运行，无需手动调整。' },
+  { icon: 'flag', tint: 'tint-lavender', name: '问题反馈', desc: '遇到 Bug 或有建议？填写标题与描述、附上截图提交即可，提交后会收到确认提示。' },
+  { icon: 'horn', tint: 'tint-lavender', name: '公告管理', desc: '平台公告与最新通知集中查看：新公告通过侧边栏角标与登录弹窗提醒一次，支持搜索与按时间筛选，浏览后角标自动清除。' },
 ]
 
 // ---------- 使用技巧（来自后端配置，分页展示；加载失败回退到内置默认） ----------
@@ -236,37 +236,37 @@ const faqView = ref<{ q: string; a: string } | null>(null)
 .head { margin-bottom: 22px; }
 .head .text-md { margin-top: 8px; color: var(--slate); }
 
-/* 三步曲横幅：深色墨面板取代大色块，右侧一团品牌紫微光做呼吸感 */
+/* 三步曲横幅：品牌深海军面板取代大色块，右侧一团品牌蓝微光做呼吸感 */
 .banner {
   border-radius: var(--radius-lg); padding: 26px 28px; margin-bottom: 32px;
-  background: linear-gradient(135deg, rgba(255, 107, 53, 0.12) 0%, rgba(255, 107, 53, 0.06) 58%, rgba(255, 107, 53, 0.04) 100%);
+  background: linear-gradient(135deg, #22437f 0%, #172b4d 58%, #13233d 100%);
   color: #f5f3fc;
-  box-shadow: 0 12px 32px -16px rgba(4, 8, 20, 0.5);
-  border: 1px solid rgba(255, 107, 53, 0.2);
+  box-shadow: 0 12px 32px -16px rgba(15, 31, 58, 0.5);
+  border: 1px solid rgba(127, 163, 255, 0.25);
   position: relative; overflow: hidden;
   animation: rise-in 0.4s ease backwards;
 }
 .banner::before {
   content: ''; position: absolute; top: -40%; right: -12%; width: 340px; height: 340px;
-  background: radial-gradient(closest-side, rgba(255, 107, 53, 0.16), transparent 70%);
+  background: radial-gradient(closest-side, rgba(127, 163, 255, 0.22), transparent 70%);
   pointer-events: none;
 }
 .banner > * { position: relative; }
 .banner .h4 { color: #f5f3fc; }
 .banner-head { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 700; margin-bottom: 20px; }
-.banner-head svg { color: var(--accent); }
+.banner-head svg { color: #9db9ff; }
 .step-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
 .step { animation: rise-in 0.4s ease backwards; }
 .step:nth-child(2) { animation-delay: 90ms; }
 .step:nth-child(3) { animation-delay: 180ms; }
 .step-num {
-  width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 107, 53, 0.15);
-  border: 1px solid var(--accent); color: var(--accent);
+  width: 30px; height: 30px; border-radius: 50%; background: rgba(127, 163, 255, 0.18);
+  border: 1px solid #9db9ff; color: #c3d4ff;
   font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
 }
 .step-desc { font-size: 13px; color: rgba(245, 243, 252, 0.72); line-height: 1.65; margin-top: 6px; }
-.step-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--accent); }
-.step-link:hover { color: #ff8a5c; text-decoration: underline; }
+.step-link { display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 600; color: #9db9ff; }
+.step-link:hover { color: #c3d4ff; text-decoration: underline; }
 
 /* 板块导览：中性白卡 + 细描边 + 底部柔影，颜色只留在图标芯片上；
    悬浮抬升、图标微放大、逐卡交错入场 */

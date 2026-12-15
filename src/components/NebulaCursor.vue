@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
       <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
         <path
           d="M5.5 3.2 L5.5 20.5 L9.8 16.4 L12.6 22.5 L15.4 21.2 L12.6 15.2 L18.5 14.8 Z"
-          fill="#FF6B35"
+          fill="var(--accent)"
           stroke="#fff"
           stroke-width="1.5"
           stroke-linejoin="round"

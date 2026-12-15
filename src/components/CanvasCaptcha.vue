@@ -16,6 +16,7 @@ function draw() {
   const c = canvas.value
   if (!c) return
   const g = c.getContext('2d')!
+  const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#315efb'
   g.fillStyle = '#1c1c1e'
   g.fillRect(0, 0, 120, 44)
   for (let i = 0; i < 4; i++) {
@@ -23,19 +24,22 @@ function draw() {
     g.translate(14 + i * 28, 24 + (Math.random() - 0.5) * 8)
     g.rotate((Math.random() - 0.5) * 0.4)
     g.font = 'bold 24px Consolas, Monaco, monospace'
-    g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#ff6b35'
+    g.fillStyle = accent
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.fillText(code.value[i] ?? '', 0, 0)
     g.restore()
   }
   for (let i = 0; i < 4; i++) {
-    g.strokeStyle = `rgba(255, 107, 53, ${0.2 + Math.random() * 0.3})`
+    g.save()
+    g.globalAlpha = 0.2 + Math.random() * 0.3
+    g.strokeStyle = accent
     g.lineWidth = 1
     g.beginPath()
     g.moveTo(Math.random() * 120, Math.random() * 44)
     g.lineTo(Math.random() * 120, Math.random() * 44)
     g.stroke()
+    g.restore()
   }
 }
 

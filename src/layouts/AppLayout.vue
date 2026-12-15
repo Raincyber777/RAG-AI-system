@@ -245,9 +245,9 @@ function guestDrop(e: DragEvent) {
   display: flex; flex-direction: column; overflow: hidden;
   border-radius: 20px;
   background: color-mix(in srgb, var(--bg-card) 88%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--hairline-soft);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.42);
+  box-shadow: var(--shadow-rail);
   transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1), transform 0.25s ease;
 }
 .rail:hover, .rail.open { width: 212px; }
@@ -267,8 +267,8 @@ function guestDrop(e: DragEvent) {
   text-decoration: none; white-space: nowrap;
   transition: background 0.15s ease, color 0.15s ease;
 }
-.rail-item:hover { background: rgba(255, 255, 255, 0.05); color: var(--text-primary); }
-.rail-item.active { background: var(--tint-peach); color: var(--primary); }
+.rail-item:hover { background: var(--bg-hover); color: var(--text-primary); }
+.rail-item.active { background: var(--accent-soft); color: var(--primary); }
 .rail-ico { position: relative; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .rail-glow { position: absolute; left: -5px; top: -5px; }
 .rail-label { opacity: 0; transition: opacity 0.2s ease 0.08s; }
@@ -281,8 +281,8 @@ function guestDrop(e: DragEvent) {
   font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center;
 }
 .rail:hover .rail-badge { position: static; transform: none; margin-left: auto; }
-.rail-divider { height: 1px; background: rgba(255, 255, 255, 0.06); margin: 8px 12px; }
-.rail-foot { padding: 8px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.rail-divider { height: 1px; background: var(--hairline-soft); margin: 8px 12px; }
+.rail-foot { padding: 8px 0; border-top: 1px solid var(--hairline-soft); }
 
 /* 头像（栏内迷你版） */
 .avatar { width: 22px; height: 22px; border-radius: 50%; font-size: 10px; font-weight: 600; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; }
@@ -301,7 +301,7 @@ function guestDrop(e: DragEvent) {
   background: color-mix(in srgb, var(--bg-card) 88%, transparent);
   border: 1px solid var(--border);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-cmd);
 }
 .cmd-menu { display: none; border: none; background: transparent; color: var(--slate); cursor: pointer; padding: 4px; }
 .cmd-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -318,17 +318,18 @@ function guestDrop(e: DragEvent) {
 .cmd-admin {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 16px; border-radius: 8px; font-size: 13px; font-weight: 600; font-family: inherit;
-  border: 1px solid rgba(255, 107, 53, 0.55); background: rgba(255, 107, 53, 0.16); color: #ff8a5c;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--accent-soft); color: var(--accent);
   cursor: pointer; transition: background 0.15s ease, box-shadow 0.15s ease;
-  box-shadow: 0 4px 14px rgba(255, 107, 53, 0.18);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 18%, transparent);
 }
-.cmd-admin:hover { background: rgba(255, 107, 53, 0.26); box-shadow: 0 4px 18px rgba(255, 107, 53, 0.3); }
+.cmd-admin:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
 
 .content {
   flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;
   margin: 12px 18px 18px; border-radius: 18px;
   background: color-mix(in srgb, var(--bg-page) 55%, transparent);
-  border: 1px solid rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hairline-soft);
 }
 
 /* ---- 进站入场 stagger ---- */

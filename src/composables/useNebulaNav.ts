@@ -9,11 +9,13 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { NebulaNode } from '@/config/nebulaNav'
 import { cursorState } from '@/store/cursor'
+import { theme } from '@/utils/theme'
 
 /**
- * 3D 星云导航核心 composable（黑白橙克制版）
+ * 3D 星云导航核心 composable（双主题：浅色知识宇宙 / 深空星域）
  * 均匀散布点网（节点为网络一员）/ 拖拽惯性旋转 / 鼠标视差 / 点击飞行
  * BokehPass 景深 / 悬停聚焦线 / 粒子汇聚入场 / 自定义光标
+ * 浅色板使用 NormalBlending（加色混合在浅底上会饱和成白）；浅色下 Bloom 关闭（辉光由光晕贴图承担）
  */
 export interface NebulaNavOptions {
   host: HTMLElement
@@ -29,15 +31,52 @@ export interface NebulaNavOptions {
   getScrollOffset?: () => number
 }
 
-const BG = 0x0b0f1c
-const COL_STAR = 0xe8e8e8
-const COL_NODE = 0xff6b35
+/** 双主题 3D 调色板：light = Light Knowledge Universe（雾白底 + 蓝粒子 + 智慧蓝节点），dark = 深空星域 */
+const PALETTES = {
+  light: {
+    bg: '#f4f7fb',
+    star: '#a8bce0',
+    node: '#315efb',
+    node2: '#7fa3ff',
+    line: '#8da8d5',
+    bright: 1.25,
+    ringOp: 0.65,
+    glowOp: 0.42,
+  },
+  dark: {
+    bg: '#0b0f1c',
+    star: '#e8e8e8',
+    node: '#ff6b35',
+    node2: '#e8e8e8',
+    line: '#ffffff',
+    bright: 1.3,
+    ringOp: 0.75,
+    glowOp: 0.6,
+  },
+} as const
+type PaletteName = keyof typeof PALETTES
+type Palette = (typeof PALETTES)[PaletteName]
+const isLightP = (p: Palette): p is typeof PALETTES.light => p === PALETTES.light
+/** 初始调色板跟随当前主题（构造后 NebulaBackground 仍会调一次 applyTheme 对齐） */
+let P: Palette = PALETTES[(theme.value === 'dark' ? 'dark' : 'light') as PaletteName]
 const LINE_THRESHOLD = 32
 
-/** 性能参数：DPR 封顶 / 待机 30fps 分级（飞行期间全帧率）/ 自动降级阈值 */
+/** 性能参数：DPR 封顶 / 待机 30fps 分级（飞行期间全帧率） */
 const DPR_CAP = 1.5
 const FRAME_MS = 1000 / 30
-const DEGRADE = { sampleFrames: 30, thresholdMs: 33, warmupMs: 3000, pixelRatio: 1 }
+
+/** 自适应画质三档（用渲染耗时评估，待机本身限 30fps 故不能拿 FPS 当信号）
+ *  HIGH 全量（网络层+远尘层）/ MEDIUM 仅网络层 / LOW 稀疏网络+关景深+DPR 1
+ *  档位切换复用 uCutoff 剔除粒子（免重建），连线按可见端点过滤重建 */
+const TIERS = {
+  low: { fraction: 0.4, dpr: 1, bokeh: false },
+  medium: { fraction: 0.76, dpr: 1.25, bokeh: true },
+  high: { fraction: 1, dpr: DPR_CAP, bokeh: true },
+} as const
+type TierName = keyof typeof TIERS
+const TIER_ORDER: TierName[] = ['low', 'medium', 'high']
+/** 评估参数：2s 滑动窗口；>24ms 均值立即降档；<11ms 连续 3 窗才升档 + 12s 冷却防抖 */
+const ADAPT = { windowMs: 2000, downMs: 24, upMs: 11, upStreakNeed: 3, cooldownMs: 12000, warmupMs: 4000 }
 
 const HOME_POS = new THREE.Vector3(0, 25, 110)
 const HOME_LOOK = new THREE.Vector3(0, 6, 0)
@@ -92,12 +131,20 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, DPR_CAP))
   renderer.setSize(host.clientWidth || window.innerWidth, host.clientHeight || window.innerHeight)
-  renderer.setClearColor(BG, 1)
+  renderer.setClearColor(P.bg, 1)
   host.appendChild(renderer.domElement)
   renderer.domElement.style.display = 'block'
 
   const scene = new THREE.Scene()
-  scene.fog = new THREE.FogExp2(BG, 0.0055)
+  scene.fog = new THREE.FogExp2(P.bg, 0.0055)
+
+  /** WebGL 上下文丢失：停掉渲染循环并隐藏死画布（页面底色自动透出，静态降级）；阻止浏览器默认的缓存释放提示弹窗 */
+  const onContextLost = (e: Event) => {
+    e.preventDefault()
+    cancelAnimationFrame(raf)
+    document.documentElement.classList.add('webgl-lost')
+  }
+  renderer.domElement.addEventListener('webglcontextlost', onContextLost)
 
   const camera = new THREE.PerspectiveCamera(70, (host.clientWidth || 1) / (host.clientHeight || 1), 0.1, 600)
   camera.position.copy(HOME_POS)
@@ -147,7 +194,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     return new THREE.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: isLightP(P) ? THREE.NormalBlending : THREE.AdditiveBlending,
       uniforms: {
         uTime: { value: 0 },
         uTex: { value: glowTex },
@@ -162,32 +209,36 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     })
   }
 
-  /* ---------- 均匀散布点网：装饰点按屏幕面积自适应（130~260，密度对齐旧固定值）+ 4 功能节点 ---------- */
-  const decorCount = Math.round(Math.min(260, Math.max(130, (window.innerWidth * window.innerHeight) / 6000)))
-  const totalCount = decorCount + nodes.length
+  /* ---------- 散布点网：网络层（预连线，aOffset ∈ [0,1.5π)）+ 远尘层（更深更淡，aOffset ∈ [1.5π,2π)，HIGH 档才显现）+ 4 功能节点 ---------- */
+  const decorTotal = Math.round(Math.min(920, Math.max(480, (window.innerWidth * window.innerHeight) / 4200)))
+  const netCount = Math.round(decorTotal * 0.62)
+  const totalCount = decorTotal + nodes.length
   const starGeo = new THREE.BufferGeometry()
   const targetPositions = new Float32Array(totalCount * 3)
   const startPositions = new Float32Array(totalCount * 3)
+  /** aOffset 常驻副本：档位切换时按可见性过滤连线 */
+  const offsets = new Float32Array(totalCount)
   {
     const pos = new Float32Array(totalCount * 3)
     const size = new Float32Array(totalCount)
-    const off = new Float32Array(totalCount)
+    const off = offsets
     const col = new Float32Array(totalCount * 3)
-    const base = new THREE.Color(COL_STAR)
-    for (let i = 0; i < decorCount; i++) {
+    const base = new THREE.Color(P.star)
+    for (let i = 0; i < decorTotal; i++) {
+      const isDust = i >= netCount
       targetPositions[i * 3] = (Math.random() - 0.5) * 260
       targetPositions[i * 3 + 1] = (Math.random() - 0.5) * 140
-      targetPositions[i * 3 + 2] = (Math.random() - 0.5) * 180 - 15
-      size[i] = 0.6 + Math.random() * 1.4
-      off[i] = Math.random() * Math.PI * 2
-      const v = 0.75 + Math.random() * 0.35
+      targetPositions[i * 3 + 2] = (Math.random() - 0.5) * (isDust ? 150 : 160) - (isDust ? 70 : 15)
+      size[i] = isDust ? 0.5 + Math.random() * 0.8 : 0.6 + Math.random() * 1.4
+      off[i] = isDust ? Math.PI * 1.5 + Math.random() * Math.PI * 0.5 : Math.random() * Math.PI * 1.5
+      const v = (isDust ? 0.55 : 0.75) + Math.random() * 0.35
       col[i * 3] = base.r * v
       col[i * 3 + 1] = base.g * v
       col[i * 3 + 2] = base.b * v
     }
-    const nodeColor = new THREE.Color(COL_NODE)
+    const nodeColor = new THREE.Color(P.node)
     nodes.forEach((n, k) => {
-      const idx = decorCount + k
+      const idx = decorTotal + k
       targetPositions[idx * 3] = n.pos[0]
       targetPositions[idx * 3 + 1] = n.pos[1]
       targetPositions[idx * 3 + 2] = n.pos[2]
@@ -216,7 +267,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     starGeo.setAttribute('aOffset', new THREE.BufferAttribute(off, 1))
     starGeo.setAttribute('aColor', new THREE.BufferAttribute(col, 3))
   }
-  const starMat = makeStarMaterial(1.3, 340)
+  const starMat = makeStarMaterial(P.bright, 340)
   const stars = new THREE.Points(starGeo, starMat)
   nebulaGroup.add(stars)
 
@@ -249,10 +300,10 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     const group = new THREE.Group()
     group.position.set(def.pos[0], def.pos[1], def.pos[2])
 
-    // 球体（实心）
+    // 球体（实心）：主节点品牌色 / 次节点次级色（随主题）
     const core = new THREE.Mesh(
       new THREE.SphereGeometry(coreR, 24, 24),
-      new THREE.MeshBasicMaterial({ color: isPrimary ? 0xff6b35 : 0xe8e8e8 }),
+      new THREE.MeshBasicMaterial({ color: isPrimary ? P.node : P.node2 }),
     )
     group.add(core)
 
@@ -260,24 +311,24 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     const ring = new THREE.Mesh(
       isPrimary ? new THREE.RingGeometry(5.7, 5.9, 128) : new THREE.RingGeometry(3.9, 4.05, 128),
       new THREE.MeshBasicMaterial({
-        color: isPrimary ? 0xff6b35 : 0xffffff,
+        color: isPrimary ? P.node : P.node2,
         transparent: true,
-        opacity: isPrimary ? 0.75 : 0.45,
+        opacity: isPrimary ? P.ringOp : P.ringOp * 0.6,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     )
     group.add(ring)
 
-    // 光晕（柔和外扩，叠加混合）
+    // 光晕（柔和外扩；白色径向贴图 × 材质着色，浅色下走普通混合）
     const glow = new THREE.Sprite(
       new THREE.SpriteMaterial({
-        map: createGlowTexture(isPrimary ? '#FF6B35' : '#E8E8E8', 256),
-        color: 0xffffff,
+        map: createGlowTexture('#ffffff', 256),
+        color: isPrimary ? P.node : P.node2,
         transparent: true,
-        opacity: 0.6,
+        opacity: P.glowOp,
         depthWrite: false,
-        blending: THREE.AdditiveBlending,
+        blending: isLightP(P) ? THREE.NormalBlending : THREE.AdditiveBlending,
       }),
     )
     const glowScale = isPrimary ? 16 : 10
@@ -316,36 +367,38 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       glow,
       glowBase: glowScale,
       glowShrink: 1,
-      pointIndex: decorCount + k,
+      pointIndex: decorTotal + k,
     }
     rigs.push(rig)
     labelEl.addEventListener('pointerenter', () => setHover(rig))
     labelEl.addEventListener('pointerleave', () => setHover(null))
   }
 
-  /* ---------- 统一距离阈值连线（节点是网络普通一员） ---------- */
+  /* ---------- 统一距离阈值连线（仅网络层参与；节点是网络普通一员）
+     深色：加色混合，顶点色 = 白 × 强度；浅色：普通混合，顶点色预混合底色（模拟分段透明度） ---------- */
   const lineMat = new LineMaterial({
     vertexColors: true,
     linewidth: 1.2,
     transparent: true,
     opacity: reduced() ? 1 : 0,
     worldUnits: false,
-    blending: THREE.AdditiveBlending,
+    blending: isLightP(P) ? THREE.NormalBlending : THREE.AdditiveBlending,
     depthWrite: false,
   })
   lineMat.resolution.set(host.clientWidth || 1, host.clientHeight || 1)
   const lineGeo = new LineSegmentsGeometry()
-  let segMeta: Array<{ a: number; b: number; f: number }> = []
+  /** 全量网络层段元数据（档位切换时按端点可见性过滤出 segsLive 重建） */
+  const segMeta: Array<{ a: number; b: number; f: number }> = []
+  let segsLive: Array<{ a: number; b: number; f: number }> = []
   {
     const all: THREE.Vector3[] = []
-    for (let i = 0; i < decorCount; i++)
+    for (let i = 0; i < netCount; i++)
       all.push(new THREE.Vector3(targetPositions[i * 3], targetPositions[i * 3 + 1], targetPositions[i * 3 + 2]))
     nodes.forEach((n, k) => all.push(new THREE.Vector3(n.pos[0], n.pos[1], n.pos[2])))
 
-    const white = new THREE.Color(0xffffff)
     const pts: number[] = []
     const cols: number[] = []
-    segMeta = []
+    const segC = new THREE.Color()
     for (let i = 0; i < all.length; i++) {
       const va = all[i]!
       for (let j = i + 1; j < all.length; j++) {
@@ -353,26 +406,39 @@ export function useNebulaNav(opts: NebulaNavOptions) {
         const d = va.distanceTo(vb)
         if (d > LINE_THRESHOLD) continue
         const f = 0.06 + (1 - d / LINE_THRESHOLD) * 0.18
+        if (isLightP(P)) segC.set(P.bg).lerp(new THREE.Color(P.line), Math.min(1, f * 2.8))
+        else segC.setScalar(f)
         pts.push(va.x, va.y, va.z, vb.x, vb.y, vb.z)
-        cols.push(white.r * f, white.g * f, white.b * f, white.r * f, white.g * f, white.b * f)
+        cols.push(segC.r, segC.g, segC.b, segC.r, segC.g, segC.b)
         segMeta.push({ a: i, b: j, f })
       }
     }
     lineGeo.setPositions(pts)
     lineGeo.setColors(cols)
     nebulaGroup.add(new LineSegments2(lineGeo, lineMat))
+    segsLive = segMeta
   }
 
-  /** 悬停聚焦：与节点相连的线提亮 0.5，其余压到 0.05 */
-  const lineColorAttr = lineGeo.getAttribute('instanceColor') as THREE.InstancedBufferAttribute | null
+  /** 悬停聚焦：与节点相连的线提亮，其余压暗 */
+  let lineColorAttr = lineGeo.getAttribute('instanceColor') as THREE.InstancedBufferAttribute | null
+  const segTmp = new THREE.Color()
+  const LINE_COL = new THREE.Color(PALETTES.light.line)
+  const LIGHT_BG = new THREE.Color(PALETTES.light.bg)
+  /** 按强度写顶点色：深色 = 白 × 强度（加色混合）；浅色 = 底色→蓝灰插值（普通混合下模拟分段透明度） */
+  function segColorInto(c: THREE.Color, f: number) {
+    if (isLightP(P)) c.copy(LIGHT_BG).lerp(LINE_COL, Math.min(1, f * 2.8))
+    else c.setScalar(f)
+  }
   function applyLineFocus(hover: NodeRig | null) {
     if (!lineColorAttr) return
-    for (let s = 0; s < segMeta.length; s++) {
-      const m = segMeta[s]!
+    const hitF = isLightP(P) ? 0.85 : 0.5
+    for (let s = 0; s < segsLive.length; s++) {
+      const m = segsLive[s]!
       const hitSeg = hover ? m.a === hover.pointIndex || m.b === hover.pointIndex : false
-      const f = hover ? (hitSeg ? 0.5 : 0.05) : m.f
-      lineColorAttr.setXYZ(s * 2, f, f, f)
-      lineColorAttr.setXYZ(s * 2 + 1, f, f, f)
+      const f = hover ? (hitSeg ? hitF : 0.05) : m.f
+      segColorInto(segTmp, f)
+      lineColorAttr.setXYZ(s * 2, segTmp.r, segTmp.g, segTmp.b)
+      lineColorAttr.setXYZ(s * 2 + 1, segTmp.r, segTmp.g, segTmp.b)
     }
     lineColorAttr.needsUpdate = true
   }
@@ -391,6 +457,8 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   )
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
+  // 浅色板关闭 Bloom：浅底亮度高于泛光阈值会整屏炸白，辉光由节点光晕贴图承担
+  bloom.enabled = !isLightP(P)
 
   /* ---------- 状态机 ---------- */
   type Mode = 'overview' | 'flying' | 'focused' | 'anchored'
@@ -485,31 +553,53 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     startFlight(rig, instant, duration, ease)
   }
 
-  /** 工作区纹理模式：清屏透明（页面底色透出，星点浮于其上）；登录页为完整深空 */
+  /** 工作区纹理模式：清屏透明（页面底色透出，星点浮于其上）；登录页为完整深空/雾白 */
+  let spaceFull = false
   function setSpaceMode(full: boolean) {
-    renderer.setClearColor(BG, full ? 1 : 0)
+    spaceFull = full
+    renderer.setClearColor(P.bg, full ? 1 : 0)
   }
 
-  /** 主题换色：装饰星点灰化（light）/复原（dark），连线同步，雾色跟随页面底色 */
+  /** 主题换色：粒子/连线/节点/光晕/雾/清屏全套跟随；浅色切普通混合并关 Bloom */
   function applyTheme(t: 'dark' | 'light') {
-    const col = new THREE.Color(t === 'light' ? '#8a8a8a' : '#e8e8e8')
+    P = PALETTES[t]
+    const light = isLightP(P)
+    starMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
+    ;(starMat.uniforms.uBright as THREE.IUniform<number>).value = P.bright
+    const col = new THREE.Color(P.star)
     const attr = starGeo.getAttribute('aColor') as THREE.BufferAttribute
-    for (let i = 0; i < decorCount; i++) {
+    for (let i = 0; i < decorTotal; i++) {
       const v = 0.75 + ((i * 37) % 100) / 100 * 0.35
       attr.setXYZ(i, col.r * v, col.g * v, col.b * v)
     }
     attr.needsUpdate = true
+    for (const rig of rigs) {
+      const primary = rig.def.name === 'login'
+      const nc = new THREE.Color(primary ? P.node : P.node2)
+      const coreMat = (rig.group.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial
+      coreMat.color.copy(nc)
+      ;(rig.ring.material as THREE.MeshBasicMaterial).color.copy(nc)
+      rig.baseRingOp = primary ? P.ringOp : P.ringOp * 0.6
+      ;(rig.ring.material as THREE.MeshBasicMaterial).opacity = rig.baseRingOp
+      const glowMat = rig.glow.material as THREE.SpriteMaterial
+      glowMat.color.copy(nc)
+      glowMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
+      glowMat.opacity = P.glowOp
+    }
     if (lineColorAttr) {
-      const lc = t === 'light' ? 0.32 : 1
-      for (let si = 0; si < segMeta.length; si++) {
-        const m = segMeta[si]!
-        lineColorAttr.setXYZ(si * 2, m.f * lc, m.f * lc, m.f * lc)
-        lineColorAttr.setXYZ(si * 2 + 1, m.f * lc, m.f * lc, m.f * lc)
+      for (let si = 0; si < segsLive.length; si++) {
+        const m = segsLive[si]!
+        segColorInto(segTmp, m.f)
+        lineColorAttr.setXYZ(si * 2, segTmp.r, segTmp.g, segTmp.b)
+        lineColorAttr.setXYZ(si * 2 + 1, segTmp.r, segTmp.g, segTmp.b)
       }
       lineColorAttr.needsUpdate = true
     }
-    const fogColor = t === 'light' ? '#f7f6f4' : '#0b0f1c'
-    ;(scene.fog as THREE.FogExp2).color.set(fogColor)
+    lineMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
+    bloom.enabled = !light
+    bokeh.enabled = TIERS[tier].bokeh && !light
+    ;(scene.fog as THREE.FogExp2).color.set(P.bg)
+    renderer.setClearColor(P.bg, spaceFull ? 1 : 0)
   }
 
   /** 相机飞往指定视角（工作区路由锚定）：与节点飞行同一套缓动系统 */
@@ -696,8 +786,12 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.group.getWorldPosition(anchorWorld)
       camSpace.copy(anchorWorld).applyMatrix4(camera.matrixWorldInverse)
       const v = anchorWorld.project(camera)
-      const tX = (v.x * 0.5 + 0.5) * hw
-      const tY = (-v.y * 0.5 + 0.5) * hh
+      let tX = (v.x * 0.5 + 0.5) * hw
+      let tY = (-v.y * 0.5 + 0.5) * hh
+      // 视口钳制：窄屏下节点投影贴边时标签不裁切（锚点连线仍指向节点）
+      const pad = rig.def.name === 'login' ? 118 : 78
+      tX = Math.min(Math.max(tX, pad), hw - pad)
+      tY = Math.min(Math.max(tY, 30), hh - 46)
       rig.labelEl.style.setProperty('--x', `${Math.round(tX)}px`)
       rig.labelEl.style.setProperty('--y', `${Math.round(tY)}px`)
       const nx = tX / hw
@@ -714,7 +808,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
   }
 
-  /* ---------- 页面不可见暂停 + 帧率分级 + 自动降级 ---------- */
+  /* ---------- 页面不可见暂停 + 帧率分级 + 自适应画质分档 ---------- */
   let hidden = false
   const onVisibility = () => {
     hidden = document.hidden
@@ -723,15 +817,73 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   document.addEventListener('visibilitychange', onVisibility)
 
   let lastRender = 0
-  let degraded = false
-  const renderSamples: number[] = []
-  function degrade() {
-    degraded = true
-    document.documentElement.classList.add('perf-degraded') // CSS 侧降级毛玻璃
-    bokeh.enabled = false // 低端机先砍最贵的景深
-    renderer.setPixelRatio(DEGRADE.pixelRatio)
-    composer.setPixelRatio(DEGRADE.pixelRatio)
+  /** 档位状态：初始档按设备能力预估（核少/移动端从 MEDIUM 起步），运行中按渲染耗时滑动窗口升降 */
+  const guessTier = (): TierName => {
+    const cores = navigator.hardwareConcurrency || 8
+    if (isMobile || cores <= 4) return 'medium'
+    return 'high'
+  }
+  let tier: TierName = guessTier()
+  const startTierIndex = TIER_ORDER.indexOf(tier)
+  let lastAdaptAt = 0
+  let adaptT0 = performance.now()
+  let adaptSamples = 0
+  let adaptCostSum = 0
+  let upStreak = 0
+
+  /** 按档位可见性过滤重建连线：端点任一不可见（aOffset > 截断）的段剔除 */
+  function rebuildLinesForCutoff(cutoff: number) {
+    const pts: number[] = []
+    const cols: number[] = []
+    segsLive = []
+    for (const m of segMeta) {
+      if ((offsets[m.a] ?? Math.PI * 3) > cutoff || (offsets[m.b] ?? Math.PI * 3) > cutoff) continue
+      pts.push(
+        targetPositions[m.a * 3]!, targetPositions[m.a * 3 + 1]!, targetPositions[m.a * 3 + 2]!,
+        targetPositions[m.b * 3]!, targetPositions[m.b * 3 + 1]!, targetPositions[m.b * 3 + 2]!,
+      )
+      segColorInto(segTmp, m.f)
+      cols.push(segTmp.r, segTmp.g, segTmp.b, segTmp.r, segTmp.g, segTmp.b)
+      segsLive.push(m)
+    }
+    lineGeo.setPositions(pts)
+    lineGeo.setColors(cols)
+    lineColorAttr = lineGeo.getAttribute('instanceColor') as THREE.InstancedBufferAttribute | null
+  }
+
+  /** 应用画质档位：uCutoff 补间剔除粒子（免重建）+ DPR + 景深 + 连线过滤 + CSS 玻璃降级 */
+  function applyTier(t: TierName, immediate = false) {
+    tier = t
+    const cfg = TIERS[t]
+    setDensity(cfg.fraction, immediate ? 0 : 600)
+    const dpr = Math.min(cfg.dpr, DPR_CAP)
+    renderer.setPixelRatio(dpr)
+    composer.setPixelRatio(dpr)
     composer.setSize(host.clientWidth || 1, host.clientHeight || 1)
+    bokeh.enabled = cfg.bokeh && !isLightP(P)
+    rebuildLinesForCutoff(cfg.fraction * Math.PI * 2)
+    document.documentElement.classList.toggle('perf-degraded', t === 'low')
+  }
+
+  /** 评估一次窗口（均值渲染耗时）：超预算立即降档；余量充足连续 3 窗才谨慎升档（12s 冷却防抖） */
+  function evaluateWindow(avgMs: number, now: number) {
+    const idx = TIER_ORDER.indexOf(tier)
+    if (avgMs > ADAPT.downMs && idx > 0) {
+      upStreak = 0
+      lastAdaptAt = now
+      applyTier(TIER_ORDER[idx - 1]!)
+      return
+    }
+    if (avgMs < ADAPT.upMs && idx < startTierIndex && now - lastAdaptAt > ADAPT.cooldownMs) {
+      upStreak++
+      if (upStreak >= ADAPT.upStreakNeed) {
+        upStreak = 0
+        lastAdaptAt = now
+        applyTier(TIER_ORDER[idx + 1]!)
+      }
+      return
+    }
+    upStreak = 0
   }
 
   const loop = () => {
@@ -863,29 +1015,35 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       rig.ring.scale.setScalar(rig.ringShrink * pulse * (flight ? 1 - flightP * 0.5 : 1))
       ;(rig.ring.material as THREE.MeshBasicMaterial).opacity = rig.baseRingOp * ringOpMul
       rig.glow.scale.setScalar(rig.glowBase * rig.glowShrink)
-      ;(rig.glow.material as THREE.SpriteMaterial).opacity = (0.6 + Math.sin(frozen * spd) * 0.2) * glowOpMul
+      ;(rig.glow.material as THREE.SpriteMaterial).opacity = (P.glowOp + Math.sin(frozen * spd) * 0.2) * glowOpMul
     }
 
     const tRender = performance.now()
     composer.render()
-    // 自动降级：预热后采样渲染耗时，连续 30 帧均值超阈值则降画质（一次性，不回弹）
-    if (introDone && mode !== 'flying' && now - introStart > DEGRADE.warmupMs) {
-      renderSamples.push(performance.now() - tRender)
-      if (renderSamples.length > DEGRADE.sampleFrames) renderSamples.shift()
-      if (!degraded && renderSamples.length === DEGRADE.sampleFrames) {
-        const avg = renderSamples.reduce((a, b) => a + b, 0) / renderSamples.length
-        if (avg > DEGRADE.thresholdMs) degrade()
+    // 自适应画质：预热后按滑动窗口累计渲染耗时，超预算降档 / 余量充足谨慎升档（待机 30fps 封顶不受影响）
+    if (introDone && mode !== 'flying' && performance.now() - introStart > ADAPT.warmupMs) {
+      adaptCostSum += performance.now() - tRender
+      adaptSamples++
+      if (now - adaptT0 >= ADAPT.windowMs) {
+        const avg = adaptCostSum / Math.max(adaptSamples, 1)
+        adaptCostSum = 0
+        adaptSamples = 0
+        adaptT0 = now
+        evaluateWindow(avg, now)
       }
     }
     // 拖拽期间隔帧更新标签，进一步降低抖动
     if (!(drag.on && frame % 2 !== 0)) updateLabels()
   }
+  // 初始档立即生效（无补间）
+  applyTier(tier, true)
   loop()
 
   function dispose() {
     cancelAnimationFrame(raf)
     cancelAnimationFrame(pulseRaf)
     cancelAnimationFrame(cutoffTween)
+    renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
     document.removeEventListener('visibilitychange', onVisibility)
     ro.disconnect()
     host.removeEventListener('pointerdown', onPointerDown)

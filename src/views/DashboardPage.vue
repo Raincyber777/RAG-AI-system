@@ -15,10 +15,10 @@ import { isGuest } from '@/store/auth'
 
 // ---------- 指标卡（数值来自 /stats/summary/ 个人统计，未加载 / 加载失败时按 0 展示） ----------
 const metrics = ref([
-  { label: '课堂总数', value: '0', unit: '节', delta: '我的全部课堂纪要', tint: 'tint-peach', icon: 'book' },
-  { label: '累计追问', value: '0', unit: '次', delta: '全部课堂问答记录', tint: 'tint-peach', icon: 'headphones' },
-  { label: '练习题量', value: '0', unit: '题', delta: '题库中的自创题总数', tint: 'tint-peach', icon: 'edit' },
-  { label: '错题记录', value: '0', unit: '题', delta: '错题本中的待巩固题目', tint: 'tint-peach', icon: 'flag' },
+  { label: '课堂总数', value: '0', unit: '节', delta: '我的全部课堂纪要', tint: 'tint-lavender', icon: 'book' },
+  { label: '累计追问', value: '0', unit: '次', delta: '全部课堂问答记录', tint: 'tint-lavender', icon: 'headphones' },
+  { label: '练习题量', value: '0', unit: '题', delta: '题库中的自创题总数', tint: 'tint-lavender', icon: 'edit' },
+  { label: '错题记录', value: '0', unit: '题', delta: '错题本中的待巩固题目', tint: 'tint-lavender', icon: 'flag' },
 ])
 
 // ---------- 图表实时数据（summary 返回的 charts 聚合；null = 未加载 / 加载失败 → 空态） ----------
@@ -29,7 +29,16 @@ const pieEmpty = computed(() => !chartsData.value || chartsData.value.materials.
 const barEmpty = computed(() => !chartsData.value || !chartsData.value.top_points.length)
 const cloudEmpty = computed(() => !chartsData.value || !chartsData.value.cloud.length)
 
-const NOTION_PALETTE = ['#FF6B35', '#5B8DD9', '#4CAF7D', '#D9A441', '#9A9A9A', '#6E6E6E']
+const NOTION_PALETTE = ['#315EFB', '#7666D8', '#14B8A6', '#D9A441', '#94A3B8', '#64748B']
+
+/** hex → rgba（带 alpha），echarts 渐变用（echarts 不识别 CSS color-mix） */
+function accentRgba(a: number) {
+  const h = chartColors().accent.replace('#', '')
+  const r = parseInt(h.slice(0, 2), 16)
+  const g = parseInt(h.slice(2, 4), 16)
+  const b = parseInt(h.slice(4, 6), 16)
+  return `rgba(${r},${g},${b},${a})`
+}
 
 // 词云：字号按命中次数 13~28px 缩放；橙色单色系按热度分级（热→冷）
 const CLOUD_TIERS = CHART_COLORS.dark.cloud
@@ -78,8 +87,8 @@ function applyCharts(d: DashboardCharts) {
         itemStyle: { color: chartColors().accent },
         areaStyle: {
           color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-            { offset: 0, color: 'rgba(255,107,53,0.25)' },
-            { offset: 1, color: 'rgba(255,107,53,0.02)' },
+            { offset: 0, color: accentRgba(0.25) },
+            { offset: 1, color: accentRgba(0.02) },
           ]),
         },
       },
@@ -259,9 +268,10 @@ onBeforeUnmount(() => {
 .metric-card { border-radius: var(--radius-lg); padding: 20px; transition: all 0.15s ease; }
 .metric-icon {
   width: 40px; height: 40px; border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.12); display: flex; align-items: center; justify-content: center;
-  color: #ffab7e; margin-bottom: 14px;
+  background: rgba(255, 255, 255, 0.55); display: flex; align-items: center; justify-content: center;
+  color: var(--accent); margin-bottom: 14px;
 }
+[data-theme='dark'] .metric-icon { background: rgba(255, 255, 255, 0.12); color: #ffab7e; }
 .metric-num { font-size: 30px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
 .metric-unit { font-size: 13px; font-weight: 500; margin-left: 4px; color: var(--slate); }
 .metric-label { font-size: 13px; font-weight: 600; margin-top: 8px; }

@@ -92,4 +92,6 @@ onBeforeUnmount(() => {
 .nebula-bg-host { position: absolute; inset: 0; }
 /* 登录路由：星域画布可接收拖拽/悬停 */
 .nebula-bg.is-interactive .nebula-bg-host { pointer-events: auto; }
+/* WebGL 上下文丢失：隐藏死画布，body 底色透出（静态浅色降级） */
+.webgl-lost .nebula-bg-host { visibility: hidden; }
 </style>

@@ -489,11 +489,11 @@ interface FloatMsg {
 
 <style scoped>
 .float-chat { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
-.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: var(--accent); box-shadow: 0 8px 24px rgba(255, 107, 53, 0.35); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
+.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: #fff; background: var(--accent); box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
 .fc-ball:active { cursor: grabbing; }
 .fc-ball.snapped { opacity: 0.92; }
 .fc-ball.animating { transition: left 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), top 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), opacity 0.3s ease; }
-.fc-ball:hover { box-shadow: 0 12px 28px rgba(255, 107, 53, 0.5); }
+.fc-ball:hover { box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 50%, transparent); }
 .fc-panel { position: fixed; width: 420px; background: var(--surface); border-radius: 16px; border: 1px solid var(--line, #e5e7eb); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
 .fc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--accent); color: #fff; }
 .fc-title { font-size: 13.5px; font-weight: 700; color: #fff; }
