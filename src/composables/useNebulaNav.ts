@@ -65,20 +65,21 @@ const LINE_THRESHOLD = 32
 const DPR_CAP = 1.5
 const FRAME_MS = 1000 / 30
 
-/** 自适应画质三档（用渲染耗时评估，待机本身限 30fps 故不能拿 FPS 当信号）
+/** 自适应画质三档（rAF 回调率评估——GPU 饱和时浏览器延迟 rAF 回调，是帧预算爆掉的真信号；
+ *  renderMs 只测 CPU 提交，GPU 排队时它看不出去，待机 30fps 限流跳过的是渲染不是 rAF）
  *  HIGH 全量（网络层+远尘层）/ MEDIUM 仅网络层 / LOW 稀疏网络+DPR 1
- *  后处理是最贵的帧开销（夜间比白天卡的主因）：泛光/景深仅 HIGH 档开启，
- *  MEDIUM/LOW 的辉光由节点光晕贴图承担（视觉几乎无损）
+ *  后处理是最贵的帧开销（夜间比白天卡的主因）：泛光仅 HIGH 档开启，
+ *  MEDIUM/LOW 的辉光由节点光晕贴图承担（视觉几乎无损）；景深两主题常关（柔雾不可辨但每帧全屏深度模糊）
  *  档位切换复用 uCutoff 剔除粒子（免重建），连线按可见端点过滤重建 */
 const TIERS = {
-  low: { fraction: 0.4, dpr: 1, bloom: false, bokeh: false },
-  medium: { fraction: 0.76, dpr: 1.25, bloom: false, bokeh: false },
-  high: { fraction: 1, dpr: DPR_CAP, bloom: true, bokeh: true },
+  low: { fraction: 0.4, dpr: 1, bloom: false },
+  medium: { fraction: 0.76, dpr: 1.25, bloom: false },
+  high: { fraction: 1, dpr: DPR_CAP, bloom: true },
 } as const
 type TierName = keyof typeof TIERS
 const TIER_ORDER: TierName[] = ['low', 'medium', 'high']
-/** 评估参数：2s 滑动窗口；>24ms 均值立即降档；<11ms 连续 3 窗才升档 + 12s 冷却防抖 */
-const ADAPT = { windowMs: 2000, downMs: 24, upMs: 11, upStreakNeed: 3, cooldownMs: 12000, warmupMs: 4000 }
+/** 评估参数：2s 滑动窗口；rAF < 45/s 立即降档；> 55/s 且渲染余量足才谨慎升档 + 12s 冷却防抖 */
+const ADAPT = { windowMs: 2000, minRafFps: 45, goodRafFps: 55, upMs: 11, upStreakNeed: 3, cooldownMs: 12000, warmupMs: 4000 }
 
 const HOME_POS = new THREE.Vector3(0, 25, 110)
 const HOME_LOOK = new THREE.Vector3(0, 6, 0)
@@ -459,8 +460,9 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   )
   composer.addPass(bloom)
   composer.addPass(new OutputPass())
-  // 浅色板关闭 Bloom：浅底亮度高于泛光阈值会整屏炸白，辉光由节点光晕贴图承担
+  // 浅色板关闭 Bloom（浅底会整屏炸白）；景深两主题常关（maxblur 0.008 柔雾肉眼难辨，但每帧全屏深度模糊最贵）
   bloom.enabled = !isLightP(P)
+  bokeh.enabled = false
 
   /* ---------- 状态机 ---------- */
   type Mode = 'overview' | 'flying' | 'focused' | 'anchored'
@@ -599,9 +601,13 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
     lineMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
     bloom.enabled = !light && TIERS[tier].bloom
-    bokeh.enabled = TIERS[tier].bokeh && !light
     ;(scene.fog as THREE.FogExp2).color.set(P.bg)
     renderer.setClearColor(P.bg, spaceFull ? 1 : 0)
+    // 切主题即重开采样窗口：新主题的帧开销 2s 内就能被评估，卡顿的机器几秒内自动降档
+    adaptCostSum = 0
+    adaptSamples = 0
+    adaptRafTicks = 0
+    adaptT0 = performance.now()
   }
 
   /** 相机飞往指定视角（工作区路由锚定）：与节点飞行同一套缓动系统 */
@@ -831,6 +837,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   let adaptT0 = performance.now()
   let adaptSamples = 0
   let adaptCostSum = 0
+  let adaptRafTicks = 0
   let upStreak = 0
 
   /** 按档位可见性过滤重建连线：端点任一不可见（aOffset > 截断）的段剔除 */
@@ -862,22 +869,22 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     renderer.setPixelRatio(dpr)
     composer.setPixelRatio(dpr)
     composer.setSize(host.clientWidth || 1, host.clientHeight || 1)
-    bokeh.enabled = cfg.bokeh && !isLightP(P)
     bloom.enabled = cfg.bloom && !isLightP(P)
     rebuildLinesForCutoff(cfg.fraction * Math.PI * 2)
     document.documentElement.classList.toggle('perf-degraded', t === 'low')
   }
 
-  /** 评估一次窗口（均值渲染耗时）：超预算立即降档；余量充足连续 3 窗才谨慎升档（12s 冷却防抖） */
-  function evaluateWindow(avgMs: number, now: number) {
+  /** 评估一次窗口：rAF 回调率是 GPU 饱和的真信号（掉到 45/s 以下 = 帧预算爆了，立即降档）；
+   *  升档要求 rAF 健康（>55/s）+ 渲染余量足，连续 3 窗 + 12s 冷却防抖 */
+  function evaluateWindow(avgMs: number, rafFps: number, now: number) {
     const idx = TIER_ORDER.indexOf(tier)
-    if (avgMs > ADAPT.downMs && idx > 0) {
+    if (rafFps < ADAPT.minRafFps && idx > 0) {
       upStreak = 0
       lastAdaptAt = now
       applyTier(TIER_ORDER[idx - 1]!)
       return
     }
-    if (avgMs < ADAPT.upMs && idx < startTierIndex && now - lastAdaptAt > ADAPT.cooldownMs) {
+    if (rafFps > ADAPT.goodRafFps && avgMs < ADAPT.upMs && idx < startTierIndex && now - lastAdaptAt > ADAPT.cooldownMs) {
       upStreak++
       if (upStreak >= ADAPT.upStreakNeed) {
         upStreak = 0
@@ -892,6 +899,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
   const loop = () => {
     raf = requestAnimationFrame(loop)
     if (hidden) return
+    adaptRafTicks++ // rAF 回调率 = GPU 饱和探测信号（限流跳帧不影响计数）
     const now = performance.now()
     // 帧率分级：飞行/进站转场期间全帧率，其余 30fps（星域动作缓慢，视觉无差）
     const uncapped = !introDone || flight !== null || mode === 'flying'
@@ -1023,16 +1031,18 @@ export function useNebulaNav(opts: NebulaNavOptions) {
 
     const tRender = performance.now()
     composer.render()
-    // 自适应画质：预热后按滑动窗口累计渲染耗时，超预算降档 / 余量充足谨慎升档（待机 30fps 封顶不受影响）
+    // 自适应画质：预热后按滑动窗口统计 rAF 回调率 + 渲染耗时；rAF 掉档立即降档 / 恢复才谨慎升档
     if (introDone && mode !== 'flying' && performance.now() - introStart > ADAPT.warmupMs) {
       adaptCostSum += performance.now() - tRender
       adaptSamples++
       if (now - adaptT0 >= ADAPT.windowMs) {
         const avg = adaptCostSum / Math.max(adaptSamples, 1)
+        const rafFps = (adaptRafTicks * 1000) / Math.max(now - adaptT0, 1)
         adaptCostSum = 0
         adaptSamples = 0
+        adaptRafTicks = 0
         adaptT0 = now
-        evaluateWindow(avg, now)
+        evaluateWindow(avg, rafFps, now)
       }
     }
     // 拖拽期间隔帧更新标签，进一步降低抖动
