@@ -900,7 +900,7 @@ void demo
 
 .row-user { display: flex; justify-content: flex-end; margin-bottom: 22px; }
 .bubble-user {
-  max-width: 100%; background: var(--primary); color: #fff;
+  max-width: 100%; background: var(--primary); color: var(--on-primary);
   padding: 12px 16px; border-radius: 14px 14px 4px 14px; line-height: 1.6; white-space: pre-wrap;
   overflow-wrap: anywhere; /* 用户粘贴长链接同样不撑破气泡 */
 }
@@ -1086,7 +1086,7 @@ void demo
 }
 .send-btn {
   width: 38px; height: 38px; border-radius: var(--radius-md); border: none;
-  background: var(--primary); color: #fff; display: flex; align-items: center; justify-content: center;
+  background: var(--primary); color: var(--on-primary); display: flex; align-items: center; justify-content: center;
   transition: background 0.15s ease; flex-shrink: 0;
 }
 .send-btn:hover:not(:disabled) { background: var(--primary-pressed); }
@@ -1244,7 +1244,7 @@ void demo
 <style scoped>
 .file-card { margin-top: 10px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line, #e5e7eb); background: var(--brand-soft, #f2f0ff); border-radius: 12px; padding: 10px 14px; max-width: 520px; color: var(--brand, var(--accent)); }
 .file-name { flex: 1; font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); min-width: 0; }
-.file-dl { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: none; background: var(--brand, var(--accent)); color: #fff; border-radius: 9px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.file-dl { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; border: none; background: var(--brand, var(--accent)); color: var(--on-primary); border-radius: 9px; padding: 7px 13px; font-size: 12px; font-weight: 600; cursor: pointer; }
 .file-dl:disabled { opacity: 0.6; cursor: wait; }
 </style>
 

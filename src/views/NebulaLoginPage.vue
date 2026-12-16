@@ -813,9 +813,9 @@ onBeforeUnmount(() => {
 /* 页面级 Toast（挂 body，需全局样式） */
 .nv-toast {
   position: fixed; top: 32px; left: 50%; transform: translate(-50%, -20px);
-  background: rgba(28, 28, 30, 0.95); backdrop-filter: blur(12px);
+  background: rgba(16, 26, 42, 0.95); backdrop-filter: blur(12px);
   border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); border-radius: 8px;
-  padding: 12px 24px; color: #ededed; font-size: 13.5px; z-index: 10000;
+  padding: 12px 24px; color: #eef2f8; font-size: 13.5px; z-index: 10000;
   opacity: 0; pointer-events: none;
   transition: opacity 0.3s ease, transform 0.3s ease;
 }
@@ -840,16 +840,16 @@ onBeforeUnmount(() => {
   --pg-halo: rgba(244, 247, 251, 0.72);
 }
 [data-theme='dark'] .nebula-page {
-  --pg-glass: rgba(28, 28, 30, 0.92);
-  --pg-glass-strong: rgba(28, 28, 30, 0.96);
-  --pg-soft: rgba(255, 255, 255, 0.045);
-  --pg-line: rgba(255, 255, 255, 0.12);
-  --pg-line-strong: rgba(255, 255, 255, 0.55);
-  --pg-shadow: 0 24px 80px rgba(0, 0, 0, 0.6);
-  --pg-autofill: #1f1f21;
-  --pg-hero: #ffffff;
-  --pg-hero-sub: rgba(255, 255, 255, 0.55);
-  --pg-halo: rgba(10, 10, 11, 0.6);
+  --pg-glass: rgba(18, 28, 45, 0.92);
+  --pg-glass-strong: rgba(18, 28, 45, 0.96);
+  --pg-soft: rgba(159, 177, 255, 0.06);
+  --pg-line: rgba(64, 83, 109, 0.85);
+  --pg-line-strong: rgba(130, 155, 255, 0.5);
+  --pg-shadow: 0 24px 80px rgba(2, 6, 14, 0.62);
+  --pg-autofill: #121c2d;
+  --pg-hero: #eef2f8;
+  --pg-hero-sub: rgba(179, 190, 208, 0.92);
+  --pg-halo: rgba(11, 18, 32, 0.68);
 }
 @keyframes nebula-page-in { from { opacity: 0; } to { opacity: 1; } }
 /* 进站转场：页面内容淡出让位给星域（canvas 星点保留），配合暗纱交叉 */
@@ -924,12 +924,12 @@ onBeforeUnmount(() => {
 }
 .hero-tag {
   font-size: clamp(13px, 1.1vw, 15px); letter-spacing: 0.22em; margin: 18px 0 0 0.22em;
-  color: var(--text-weak);
+  color: var(--pg-hero-sub);
 }
 .hero-cta {
   pointer-events: auto; position: relative; z-index: 0;
   margin-top: 46px; background: var(--accent); border: none; border-radius: 10px;
-  color: #fff; letter-spacing: 0.3em; padding: 19px 72px; font-size: 17px; font-weight: 600;
+  color: var(--on-primary); letter-spacing: 0.3em; padding: 19px 72px; font-size: 17px; font-weight: 600;
   box-shadow: 0 6px 22px color-mix(in srgb, var(--accent) 32%, transparent);
   transition: background 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
@@ -1070,7 +1070,7 @@ onBeforeUnmount(() => {
 .nv-form-err { font-size: 12.5px; color: var(--danger); margin: -6px 0; }
 .forgot-row { text-align: right; margin: -8px 0 0; }
 .nv-submit {
-  border: none; border-radius: 10px; padding: 14px; font-size: 15.5px; font-weight: 700; color: #fff;
+  border: none; border-radius: 10px; padding: 14px; font-size: 15.5px; font-weight: 700; color: var(--on-primary);
   background: var(--accent); letter-spacing: 0.2em; transition: all 0.18s ease; margin-top: 2px;
 }
 .nv-submit:hover:not(:disabled) { background: var(--accent-pressed); }
@@ -1158,8 +1158,8 @@ onBeforeUnmount(() => {
   pointer-events: auto; user-select: none;
 }
 [data-theme='dark'] .nv-label {
-  color: rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.25);
+  color: rgba(238, 242, 248, 0.92);
+  background: rgba(27, 41, 64, 0.78); border-color: rgba(64, 83, 109, 0.9);
   border-radius: 4px;
 }
 /* 竖线连接线：标签底部向下指向光环 */
@@ -1188,8 +1188,8 @@ onBeforeUnmount(() => {
 }
 [data-theme='dark'] .nv-label:hover,
 [data-theme='dark'] .nv-label.on {
-  background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.7);
-  color: #fff; box-shadow: 0 0 24px rgba(255, 255, 255, 0.3), 0 0 64px rgba(255, 255, 255, 0.12);
+  background: rgba(36, 54, 80, 0.92); border-color: rgba(130, 155, 255, 0.8);
+  color: #eef2f8; box-shadow: 0 0 24px rgba(130, 155, 255, 0.25), 0 0 64px rgba(130, 155, 255, 0.12);
 }
 .nv-label.is-primary {
   font-size: 17px; padding: 12px 28px; letter-spacing: 0.1em;
@@ -1206,7 +1206,7 @@ onBeforeUnmount(() => {
 }
 .nv-label.is-primary:hover,
 .nv-label.is-primary.on {
-  color: #fff; border-color: var(--accent); background: var(--accent);
+  color: var(--on-primary); border-color: var(--accent); background: var(--accent);
   box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 50%, transparent), 0 0 72px color-mix(in srgb, var(--accent) 20%, transparent);
 }
 

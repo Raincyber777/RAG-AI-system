@@ -1707,7 +1707,7 @@ onBeforeUnmount(() => {
 .fi-chip {
   width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center;
-  color: #fff; background: var(--primary);
+  color: var(--on-primary); background: var(--primary);
   box-shadow: 0 0 0 3px var(--tint-lavender);
 }
 .chip-pop-enter-active { animation: sel-pulse-in 0.32s cubic-bezier(0.34, 1.56, 0.64, 1); }
@@ -1863,7 +1863,7 @@ onBeforeUnmount(() => {
   background: var(--tint-lavender); border-radius: var(--radius-sm); padding: 1px 6px;
 }
 .stopped-tip { margin-top: 10px; font-size: 12.5px; color: var(--error); }
-.btn-del { background: var(--error); color: #fff; }
+.btn-del { background: var(--error); color: var(--on-primary); }
 .btn-del:hover { background: #b42318; }
 
 /* 纪要面板 */
@@ -1921,7 +1921,7 @@ onBeforeUnmount(() => {
   border: none; border-radius: var(--radius-full); padding: 2.5px 9px;
 }
 button.cite-chip { cursor: pointer; transition: all 0.15s ease; }
-button.cite-chip:hover { background: var(--primary); color: #fff; }
+button.cite-chip:hover { background: var(--primary); color: var(--on-primary); }
 
 /* 新浮现条目的入场动画 */
 .fresh { animation: item-in 0.35s ease both; }

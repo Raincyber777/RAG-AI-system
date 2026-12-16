@@ -40,6 +40,16 @@ function accentRgba(a: number) {
   return `rgba(${r},${g},${b},${a})`
 }
 
+/** tooltip 跟随主题（暗色下深底浅字，浅色白底深字） */
+function tooltipStyle() {
+  const cc = chartColors()
+  return {
+    backgroundColor: cc.card,
+    borderColor: cc.border,
+    textStyle: { color: cc.label },
+  }
+}
+
 // 词云：字号按命中次数 13~28px 缩放；橙色单色系按热度分级（热→冷）
 const CLOUD_TIERS = CHART_COLORS.dark.cloud
 const cloudWords = computed(() => {
@@ -73,7 +83,7 @@ function applyCharts(d: DashboardCharts) {
   // 折线：每日追问量趋势（近 14 天，缺的日子已由后端补 0）
   trend?.setOption({
     grid: { top: 36, left: 44, right: 16, bottom: 28 },
-    tooltip: { trigger: 'axis' },
+    tooltip: { trigger: 'axis', ...tooltipStyle() },
     xAxis: { type: 'category', data: d.daily.map((p) => p.date), axisLine: { lineStyle: { color: chartColors().grid } }, axisLabel: { color: chartColors().axis } },
     yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: chartColors().grid } }, axisLabel: { color: chartColors().axis } },
     series: [
@@ -97,7 +107,7 @@ function applyCharts(d: DashboardCharts) {
 
   // 环形：上传材料类型占比（0 值类不进图，避免空扇区与图例噪音）
   pie?.setOption({
-    tooltip: { trigger: 'item', formatter: '{b}: {c} 份 ({d}%)' },
+    tooltip: { trigger: 'item', formatter: '{b}: {c} 份 ({d}%)', ...tooltipStyle() },
     legend: { bottom: 0, icon: 'circle', textStyle: { color: chartColors().label, fontSize: 12 } },
     color: NOTION_PALETTE,
     series: [
@@ -115,7 +125,7 @@ function applyCharts(d: DashboardCharts) {
   // 条形：高频知识点 TOP10（标签超长截短，完整名看 tooltip）
   bar?.setOption({
     grid: { top: 8, left: 104, right: 30, bottom: 8 },
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, ...tooltipStyle() },
     xAxis: { type: 'value', show: false },
     yAxis: {
       type: 'category',
@@ -271,7 +281,7 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.55); display: flex; align-items: center; justify-content: center;
   color: var(--accent); margin-bottom: 14px;
 }
-[data-theme='dark'] .metric-icon { background: rgba(255, 255, 255, 0.12); color: #ffab7e; }
+[data-theme='dark'] .metric-icon { background: rgba(159, 177, 255, 0.14); color: #a0b2ff; }
 .metric-num { font-size: 30px; font-weight: 700; letter-spacing: -1px; line-height: 1; }
 .metric-unit { font-size: 13px; font-weight: 500; margin-left: 4px; color: var(--slate); }
 .metric-label { font-size: 13px; font-weight: 600; margin-top: 8px; }

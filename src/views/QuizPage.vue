@@ -1064,9 +1064,9 @@ function detailRemove() {
 .opt.selected { border-color: var(--primary); background: var(--tint-lavender); font-weight: 500; }
 .opt.selected .opt-letter { background: var(--primary); border-color: var(--primary); color: var(--on-primary, #fff); }
 .opt.correct { border-color: var(--success); background: var(--tint-mint); }
-.opt.correct .opt-letter { background: var(--success); border-color: var(--success); color: #fff; }
+.opt.correct .opt-letter { background: var(--success); border-color: var(--success); color: var(--on-primary); }
 .opt.incorrect { border-color: rgba(255, 107, 107, 0.35); background: rgba(255, 107, 107, 0.12); }
-.opt.incorrect .opt-letter { background: var(--error); border-color: var(--error); color: #fff; }
+.opt.incorrect .opt-letter { background: var(--error); border-color: var(--error); color: var(--on-primary); }
 .opt-letter {
   width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
   border: 1px solid var(--hairline-strong); color: var(--slate);

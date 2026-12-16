@@ -44,14 +44,14 @@ const PALETTES = {
     glowOp: 0.42,
   },
   dark: {
-    bg: '#0b0f1c',
-    star: '#e8e8e8',
-    node: '#ff6b35',
-    node2: '#e8e8e8',
-    line: '#ffffff',
+    bg: '#0b1220',
+    star: '#9db2dd',
+    node: '#829bff',
+    node2: '#b3bed0',
+    line: '#afc1ff',
     bright: 1.3,
-    ringOp: 0.75,
-    glowOp: 0.6,
+    ringOp: 0.65,
+    glowOp: 0.55,
   },
 } as const
 type PaletteName = keyof typeof PALETTES
