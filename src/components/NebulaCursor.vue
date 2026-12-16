@@ -33,7 +33,10 @@ function onUp() {
 }
 function onOver(e: PointerEvent) {
   const t = e.target as Element | null
-  cursorState.text = !!t?.closest?.('input, textarea, [contenteditable]')
+  // 仅真正的文本输入框才切换文字插入符；checkbox/radio 等控件保持箭头（悬浮多选框变竖线的根因）
+  const TEXT_INPUT =
+    'input[type="text"], input[type="password"], input[type="email"], input[type="search"], input[type="tel"], input[type="number"], input[type="url"], input:not([type]), textarea, [contenteditable="true"], [contenteditable=""]'
+  cursorState.text = !!t?.closest?.(TEXT_INPUT)
   if (!cursorState.text) {
     cursorState.active = !!t?.closest?.('button, a, .nv-label, [data-clickable]')
   }
