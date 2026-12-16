@@ -1287,7 +1287,7 @@ onBeforeUnmount(() => {
               <AppIcon name="stop" :size="14" /> 停止生成
             </button>
             <template v-else>
-              <button class="btn btn-primary" :disabled="!canStart" @click="startGenerate">
+              <button class="btn btn-primary gen-btn" :disabled="!canStart" @click="startGenerate">
                 <AppIcon name="spark" :size="14" />
                 {{ genState === 'done' || genState === 'stopped' ? '重新生成纪要' : '开始生成纪要' }}
               </button>
@@ -1694,6 +1694,16 @@ onBeforeUnmount(() => {
   mask-composite: exclude;
   animation: sel-spin 3.2s linear infinite;
   pointer-events: none;
+}
+
+/* 开始生成纪要按钮：悬停变浅蓝（不做加深），避免大面积深蓝发闷 */
+.gen-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 78%, #fff);
+  border-color: color-mix(in srgb, var(--primary) 78%, #fff);
+}
+.gen-btn:active:not(:disabled) {
+  background: var(--primary);
+  border-color: var(--primary);
 }
 .file-item.sel::after {
   content: '';

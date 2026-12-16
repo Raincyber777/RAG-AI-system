@@ -268,6 +268,7 @@ a {
 button {
   font-family: inherit;
   cursor: pointer;
+  color: inherit; /* 原生 button 的 UA 默认黑字在夜间模式不可读：统一继承主题文字色 */
 }
 
 /* ---------- 排版 ---------- */
