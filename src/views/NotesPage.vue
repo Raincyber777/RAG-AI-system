@@ -527,7 +527,7 @@ async function retryNote(n: ClassNote) {
 
 /* ---------- 分页条：悬浮玻璃胶囊，sticky 固定在内容区底部（卡片变少也不上移） ---------- */
 .pager-bar {
-  position: sticky; bottom: 20px; margin-top: auto; padding-top: 18px;
+  position: sticky; bottom: 30px; margin-top: auto; padding-top: 18px;
   display: flex; justify-content: center; z-index: 6;
   pointer-events: none;
 }
