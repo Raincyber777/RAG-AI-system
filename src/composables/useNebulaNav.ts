@@ -66,12 +66,14 @@ const DPR_CAP = 1.5
 const FRAME_MS = 1000 / 30
 
 /** 自适应画质三档（用渲染耗时评估，待机本身限 30fps 故不能拿 FPS 当信号）
- *  HIGH 全量（网络层+远尘层）/ MEDIUM 仅网络层 / LOW 稀疏网络+关景深+DPR 1
+ *  HIGH 全量（网络层+远尘层）/ MEDIUM 仅网络层 / LOW 稀疏网络+DPR 1
+ *  后处理是最贵的帧开销（夜间比白天卡的主因）：泛光/景深仅 HIGH 档开启，
+ *  MEDIUM/LOW 的辉光由节点光晕贴图承担（视觉几乎无损）
  *  档位切换复用 uCutoff 剔除粒子（免重建），连线按可见端点过滤重建 */
 const TIERS = {
-  low: { fraction: 0.4, dpr: 1, bokeh: false },
-  medium: { fraction: 0.76, dpr: 1.25, bokeh: true },
-  high: { fraction: 1, dpr: DPR_CAP, bokeh: true },
+  low: { fraction: 0.4, dpr: 1, bloom: false, bokeh: false },
+  medium: { fraction: 0.76, dpr: 1.25, bloom: false, bokeh: false },
+  high: { fraction: 1, dpr: DPR_CAP, bloom: true, bokeh: true },
 } as const
 type TierName = keyof typeof TIERS
 const TIER_ORDER: TierName[] = ['low', 'medium', 'high']
@@ -596,7 +598,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       lineColorAttr.needsUpdate = true
     }
     lineMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
-    bloom.enabled = !light
+    bloom.enabled = !light && TIERS[tier].bloom
     bokeh.enabled = TIERS[tier].bokeh && !light
     ;(scene.fog as THREE.FogExp2).color.set(P.bg)
     renderer.setClearColor(P.bg, spaceFull ? 1 : 0)
@@ -861,6 +863,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     composer.setPixelRatio(dpr)
     composer.setSize(host.clientWidth || 1, host.clientHeight || 1)
     bokeh.enabled = cfg.bokeh && !isLightP(P)
+    bloom.enabled = cfg.bloom && !isLightP(P)
     rebuildLinesForCutoff(cfg.fraction * Math.PI * 2)
     document.documentElement.classList.toggle('perf-degraded', t === 'low')
   }

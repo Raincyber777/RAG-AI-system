@@ -516,13 +516,13 @@ input[type='range']::-webkit-slider-thumb {
   }
 }
 
-/* ---------- 主题切换柔和过渡（toggleTheme 时临时挂 html.theme-fading） ---------- */
+/* ---------- 主题切换柔和过渡（toggleTheme 时临时挂 html.theme-fading）
+   只过渡 3 条廉价属性：box-shadow/fill/stroke 逐帧重绘太重，是切换瞬间卡顿的来源 ---------- */
 html.theme-fading,
 html.theme-fading *,
 html.theme-fading *::before,
 html.theme-fading *::after {
-  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease,
-    fill 0.25s ease, stroke 0.25s ease, box-shadow 0.25s ease !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease !important;
 }
 @media (prefers-reduced-motion: reduce) {
   html.theme-fading,
