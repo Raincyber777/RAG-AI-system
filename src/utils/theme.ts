@@ -38,7 +38,7 @@ export const CHART_COLORS: Record<Theme, {
     cloud: ['#FF6B35', '#FF8F66', '#FFB399', '#9A9A9A'],
   },
   light: {
-    accent: '#315EFB', blue: '#7666D8', green: '#14B8A6', yellow: '#D9A441',
+    accent: '#315EFB', blue: '#8B7CF6', green: '#27B99A', yellow: '#D9A441',
     grid: 'rgba(23, 43, 77, 0.08)', axis: '#94A3B8', track: 'rgba(23, 43, 77, 0.06)',
     label: '#64748B', border: '#E6EBF2',
     cloud: ['#315EFB', '#5B82E8', '#8DA8D5', '#94A3B8'],

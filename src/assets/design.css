@@ -13,7 +13,7 @@
   --color-primary-hover: #254edb;
   --color-primary-active: #1d3fc0;
   --color-primary-light: #eaf0ff;
-  --color-purple: #7666d8;
+  --color-purple: #8b7cf6;
   --color-purple-light: #f0edff;
   --color-teal: #14b8a6;
   --color-teal-light: #e6f8f5;
@@ -22,10 +22,10 @@
   --color-text-muted: #94a3b8;
   --color-border: #e6ebf2;
   --color-border-strong: #cbd5e1;
-  --color-success: #16a34a;
+  --color-success: #27b99a;
   --color-warning: #d97706;
   --color-danger: #dc4c4c;
-  --color-info: #0ea5e9;
+  --color-info: #38bdf8;
 
   /* ===== 语义主题变量：组件一律引用这些 ===== */
   --bg-page: var(--color-bg);
@@ -106,8 +106,9 @@
   --radius-xl: 16px;
   --radius-full: 9999px;
 
-  /* 阴影（浅色柔和） */
-  --shadow-card: rgba(23, 43, 77, 0.06) 0px 2px 12px 0px;
+  /* 阴影（浅色柔和，多层低透明度） */
+  --shadow-card: 0 1px 2px rgba(23, 43, 77, 0.05), 0 6px 20px -8px rgba(23, 43, 77, 0.09);
+  --shadow-card-hover: 0 2px 4px rgba(23, 43, 77, 0.06), 0 14px 32px -10px rgba(23, 43, 77, 0.16);
   --shadow-mockup: rgba(23, 43, 77, 0.10) 0px 24px 48px -8px;
   --shadow-modal: rgba(23, 43, 77, 0.12) 0px 16px 48px -8px;
   --shadow-rail: 0 18px 48px rgba(23, 43, 77, 0.14);
@@ -189,7 +190,8 @@
 
   --charcoal: color-mix(in srgb, var(--text-primary) 82%, var(--text-secondary));
   --on-dark-muted: #8b8a96;
-  --shadow-card: rgba(0, 0, 0, 0.3) 0px 4px 16px 0px;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.2), 0 6px 20px -8px rgba(0, 0, 0, 0.3);
+  --shadow-card-hover: 0 2px 4px rgba(0, 0, 0, 0.25), 0 14px 32px -10px rgba(0, 0, 0, 0.42);
   --shadow-mockup: rgba(0, 0, 0, 0.4) 0px 24px 48px -8px;
   --shadow-modal: rgba(0, 0, 0, 0.35) 0px 16px 48px -8px;
   --shadow-rail: 0 18px 48px rgba(0, 0, 0, 0.42);
@@ -281,14 +283,19 @@ button {
 .btn-lg { padding: 13px 24px; font-size: 15px; }
 .btn-block { width: 100%; }
 
-/* ---------- 卡片 ---------- */
+/* ---------- 卡片（Layered Card UI：白卡 + 多层柔阴影；底色即页面浅灰蓝） ---------- */
 .card {
   background: var(--canvas); border: 1px solid var(--hairline);
   border-radius: var(--radius-lg); padding: 20px;
+  box-shadow: var(--shadow-card);
 }
 .card-lg { padding: 28px; }
-.card-hover { transition: all 0.15s ease; cursor: pointer; }
-.card-hover:hover { box-shadow: var(--shadow-card); border-color: var(--hairline-strong); }
+.card-hover { transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease; cursor: pointer; }
+.card-hover:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--hairline-strong);
+}
 
 /* 特性卡片（暗色半透明底） */
 .tint-peach { background: var(--tint-peach); color: var(--charcoal); }

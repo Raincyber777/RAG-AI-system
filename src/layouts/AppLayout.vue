@@ -349,23 +349,24 @@ function guestDrop(e: DragEvent) {
 .content-stack {
   position: relative; flex: 1; min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
-  margin: 16px 22px 22px;
+  margin: 34px 24px 24px;
 }
 .stack-ghost {
   position: absolute; left: 0; right: 0; z-index: 0;
   border-radius: 18px; pointer-events: none;
-  background: color-mix(in srgb, var(--bg-card) 62%, transparent);
-  border: 1px solid var(--hairline-soft);
-  box-shadow: 0 -8px 28px rgba(23, 43, 77, 0.05);
+  background: color-mix(in srgb, var(--bg-card) 74%, transparent);
+  border: 1px solid var(--hairline);
+  box-shadow: 0 -10px 30px rgba(23, 43, 77, 0.07);
 }
-.stack-ghost.g1 { top: -12px; height: 48px; left: 9px; right: 9px; }
-.stack-ghost.g2 { top: -23px; height: 40px; left: 17px; right: 17px; opacity: 0.65; }
+.stack-ghost.g1 { top: -14px; height: 52px; left: 10px; right: 10px; }
+.stack-ghost.g2 { top: -28px; height: 44px; left: 20px; right: 20px; opacity: 0.55; }
 
 .content {
   position: relative; z-index: 1;
   flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
   border-radius: 18px;
-  background: color-mix(in srgb, var(--bg-card) 90%, transparent);
+  /* 卡内即"页面"：浅灰蓝底，让页内白卡片形成第二层级 */
+  background: color-mix(in srgb, var(--bg-page) 80%, var(--bg-card));
   border: 1px solid var(--hairline-soft);
   box-shadow: var(--shadow-mockup);
 }
@@ -381,11 +382,11 @@ function guestDrop(e: DragEvent) {
 .content-stack.is-shuffling .stack-ghost.g2 { animation: ghost-restack-2 0.52s cubic-bezier(0.4, 0, 0.2, 1); }
 @keyframes ghost-restack-1 {
   0%, 100% { transform: none; opacity: 1; }
-  38% { transform: translateY(-10px); opacity: 0.75; }
+  38% { transform: translateY(-12px); opacity: 0.7; }
 }
 @keyframes ghost-restack-2 {
-  0%, 100% { transform: none; opacity: 0.65; }
-  38% { transform: translateY(-12px); opacity: 0.85; }
+  0%, 100% { transform: none; opacity: 0.55; }
+  38% { transform: translateY(-14px); opacity: 0.8; }
 }
 
 /* 页面组件进出（out-in）：旧页向后沉，新页向前浮起 */
