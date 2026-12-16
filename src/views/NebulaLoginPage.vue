@@ -15,6 +15,7 @@ import { easeInOutCubic } from '@/composables/useNebulaNav'
 import { registerNebulaHandlers, getNebula } from '@/state/nebulaService'
 import { login as authLogin, register as authRegister } from '@/store/auth'
 import { beginEnter, settleWarp, WARP_PARAMS } from '@/state/spaceWarp'
+import { theme, toggleTheme } from '@/utils/theme'
 import { authApi, faqApi, type CodeChannel } from '@/api'
 import { ApiError } from '@/api/http'
 import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
@@ -233,7 +234,7 @@ function startLogin() {
   getNebula()?.focusNode(node, false, 1200)
 }
 
-/* ---------- 右上角板块导航（FAB + 下拉菜单） ---------- */
+/* ---------- 右上角板块导航（FAB + 下拉菜单；纯手动开合：点按钮开、点外部/Esc/选中项收） ---------- */
 const NAV_MENU: { id: NebulaNode['name']; label: string }[] = [
   { id: 'product', label: '产品功能' },
   { id: 'how', label: '使用流程' },
@@ -245,27 +246,13 @@ const activeSection = ref<string | null>(null)
 const fabEl = ref<HTMLButtonElement | null>(null)
 const menuEl = ref<HTMLElement | null>(null)
 const fabHint = ref(false)
-let menuCloseTimer: ReturnType<typeof setTimeout> | null = null
 
 function toggleMenu() {
   isOpen.value = !isOpen.value
 }
 
-/** 移出按钮/菜单 280ms 后自动收起 */
-function armMenuClose() {
-  if (!isOpen.value) return
-  if (menuCloseTimer) clearTimeout(menuCloseTimer)
-  menuCloseTimer = setTimeout(() => {
-    isOpen.value = false
-    menuCloseTimer = null
-  }, 280)
-}
-function cancelMenuClose() {
-  if (menuCloseTimer) {
-    clearTimeout(menuCloseTimer)
-    menuCloseTimer = null
-  }
-}
+/** 首页昼夜切换（无需进站） */
+const isDark = computed(() => theme.value === 'dark')
 
 function onDocPointerDown(e: PointerEvent) {
   const t = e.target as Node | null
@@ -282,7 +269,6 @@ watch(isOpen, (v) => {
     document.addEventListener('pointerdown', onDocPointerDown, true)
     document.addEventListener('keydown', onDocKeydown, true)
   } else {
-    cancelMenuClose()
     document.removeEventListener('pointerdown', onDocPointerDown, true)
     document.removeEventListener('keydown', onDocKeydown, true)
   }
@@ -526,7 +512,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize)
   window.removeEventListener('pointermove', onGlobalPointerMove)
   if (codeTimer) clearInterval(codeTimer)
-  cancelMenuClose()
   document.removeEventListener('pointerdown', onDocPointerDown, true)
   document.removeEventListener('keydown', onDocKeydown, true)
   registerNebulaHandlers(null)
@@ -739,7 +724,17 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 右上角板块导航 -->
+    <!-- 右上角：昼夜切换 + 板块导航 -->
+    <button
+      class="nv-theme"
+      type="button"
+      :title="isDark ? '切换白天模式' : '切换夜间模式'"
+      :aria-label="isDark ? '切换白天模式' : '切换夜间模式'"
+      @click="toggleTheme()"
+    >
+      <AppIcon :name="isDark ? 'sun' : 'moon'" :size="17" />
+    </button>
+
     <button
       ref="fabEl"
       class="nv-fab"
@@ -749,8 +744,6 @@ onBeforeUnmount(() => {
       :aria-expanded="isOpen"
       aria-controls="nv-menu"
       @click="toggleMenu"
-      @pointerenter="cancelMenuClose"
-      @pointerleave="armMenuClose"
       @animationend="fabHint = false"
     >
       <span class="nv-fab-ico" aria-hidden="true"></span>
@@ -764,8 +757,6 @@ onBeforeUnmount(() => {
         :class="{ open: isOpen }"
         role="menu"
         aria-label="板块导航"
-        @pointerenter="cancelMenuClose"
-        @pointerleave="armMenuClose"
       >
         <button
           v-for="(m, i) in NAV_MENU"
@@ -1381,17 +1372,47 @@ onBeforeUnmount(() => {
 .nv-fab.open .nv-fab-ico::before,
 .nv-fab.open .nv-fab-ico::after { background: var(--accent); }
 
+.nv-theme {
+  pointer-events: auto;
+  position: fixed; top: 32px; right: 96px; z-index: 100;
+  width: 44px; height: 44px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--pg-line-strong);
+  background: var(--pg-glass);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  color: var(--pg-hero);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.26s ease, color 0.26s ease, background 0.26s ease;
+}
+.nv-theme:hover { transform: scale(1.06); border-color: var(--accent); color: var(--accent); }
+.nv-theme:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 3px; }
+
+/* Teleport 到 body 的节点不在 .nebula-page 内，取不到 --pg-*，需本地定义一份（随 data-theme 切换） */
 .nv-menu {
+  --pg-glass: rgba(255, 255, 255, 0.92);
+  --pg-glass-strong: rgba(255, 255, 255, 0.97);
+  --pg-soft: rgba(23, 43, 77, 0.045);
+  --pg-line: rgba(23, 43, 77, 0.10);
+  --pg-line-strong: rgba(23, 43, 77, 0.30);
+  --pg-shadow: 0 24px 80px rgba(23, 43, 77, 0.18);
   position: fixed; top: 92px; right: 32px; z-index: 100;
   width: 232px; padding: 8px; box-sizing: border-box;
   display: flex; flex-direction: column; gap: 6px;
-  background: var(--pg-glass);
-  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
-  border: 1px solid var(--pg-line); border-radius: 14px;
-  box-shadow: var(--pg-shadow);
+  background: var(--pg-glass-strong);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  border: 1px solid var(--pg-line-strong); border-radius: 14px;
+  box-shadow: var(--pg-shadow), inset 0 1px 0 var(--pg-line);
   opacity: 0; transform: translateY(-10px);
   visibility: hidden; pointer-events: none;
   transition: opacity 0.24s ease, transform 0.24s ease, visibility 0s linear 0.24s;
+}
+[data-theme='dark'] .nv-menu {
+  --pg-glass: rgba(18, 28, 45, 0.92);
+  --pg-glass-strong: rgba(18, 28, 45, 0.96);
+  --pg-soft: rgba(159, 177, 255, 0.06);
+  --pg-line: rgba(64, 83, 109, 0.85);
+  --pg-line-strong: rgba(130, 155, 255, 0.5);
+  --pg-shadow: 0 24px 80px rgba(2, 6, 14, 0.62);
 }
 .nv-menu.open {
   opacity: 1; transform: translateY(0); visibility: visible; pointer-events: auto;
@@ -1423,6 +1444,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 899px) {
   .nv-fab { top: 20px; right: 20px; width: 48px; height: 48px; }
+  .nv-theme { top: 21px; right: 79px; width: 46px; height: 46px; }
   .nv-menu { top: 80px; right: 20px; }
 }
 @media (prefers-reduced-motion: reduce) {

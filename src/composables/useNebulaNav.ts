@@ -422,8 +422,10 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     segsLive = segMeta
   }
 
-  /** 悬停聚焦：与节点相连的线提亮，其余压暗 */
-  let lineColorAttr = lineGeo.getAttribute('instanceColor') as THREE.InstancedBufferAttribute | null
+  /** 悬停聚焦：与节点相连的线提亮，其余压暗
+   *  连线颜色存于 instanceColorStart/End 的交错缓冲（stride 6 = [start rgb][end rgb]）——
+   *  几何体上没有 'instanceColor' 属性，getAttribute('instanceColor') 恒为空，
+   *  旧写法导致主题切换/悬停重上色全部静默失效（初始色碰巧正确所以平时看不出） */
   const segTmp = new THREE.Color()
   const LINE_COL = new THREE.Color(PALETTES.light.line)
   const LIGHT_BG = new THREE.Color(PALETTES.light.bg)
@@ -432,18 +434,23 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     if (isLightP(P)) c.copy(LIGHT_BG).lerp(LINE_COL, Math.min(1, f * 2.8))
     else c.setScalar(f)
   }
+  let lineColorBuffer = (lineGeo.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute | null)?.data as THREE.InstancedInterleavedBuffer | null
+  function writeSegColor(si: number, f: number) {
+    if (!lineColorBuffer) return
+    segColorInto(segTmp, f)
+    const a = si * 6
+    const arr = lineColorBuffer.array as Float32Array
+    arr[a] = segTmp.r; arr[a + 1] = segTmp.g; arr[a + 2] = segTmp.b
+    arr[a + 3] = segTmp.r; arr[a + 4] = segTmp.g; arr[a + 5] = segTmp.b
+    lineColorBuffer.needsUpdate = true
+  }
   function applyLineFocus(hover: NodeRig | null) {
-    if (!lineColorAttr) return
     const hitF = isLightP(P) ? 0.85 : 0.5
     for (let s = 0; s < segsLive.length; s++) {
       const m = segsLive[s]!
       const hitSeg = hover ? m.a === hover.pointIndex || m.b === hover.pointIndex : false
-      const f = hover ? (hitSeg ? hitF : 0.05) : m.f
-      segColorInto(segTmp, f)
-      lineColorAttr.setXYZ(s * 2, segTmp.r, segTmp.g, segTmp.b)
-      lineColorAttr.setXYZ(s * 2 + 1, segTmp.r, segTmp.g, segTmp.b)
+      writeSegColor(s, hover ? (hitSeg ? hitF : 0.05) : m.f)
     }
-    lineColorAttr.needsUpdate = true
   }
 
   /* ---------- 后处理：Bokeh 景深 + 低强度泛光 ---------- */
@@ -590,15 +597,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
       glowMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
       glowMat.opacity = P.glowOp
     }
-    if (lineColorAttr) {
-      for (let si = 0; si < segsLive.length; si++) {
-        const m = segsLive[si]!
-        segColorInto(segTmp, m.f)
-        lineColorAttr.setXYZ(si * 2, segTmp.r, segTmp.g, segTmp.b)
-        lineColorAttr.setXYZ(si * 2 + 1, segTmp.r, segTmp.g, segTmp.b)
-      }
-      lineColorAttr.needsUpdate = true
-    }
+    for (let si = 0; si < segsLive.length; si++) writeSegColor(si, segsLive[si]!.f)
     lineMat.blending = light ? THREE.NormalBlending : THREE.AdditiveBlending
     bloom.enabled = !light && TIERS[tier].bloom
     ;(scene.fog as THREE.FogExp2).color.set(P.bg)
@@ -857,7 +856,7 @@ export function useNebulaNav(opts: NebulaNavOptions) {
     }
     lineGeo.setPositions(pts)
     lineGeo.setColors(cols)
-    lineColorAttr = lineGeo.getAttribute('instanceColor') as THREE.InstancedBufferAttribute | null
+    lineColorBuffer = (lineGeo.getAttribute('instanceColorStart') as THREE.InterleavedBufferAttribute | null)?.data as THREE.InstancedInterleavedBuffer | null
   }
 
   /** 应用画质档位：uCutoff 补间剔除粒子（免重建）+ DPR + 景深 + 连线过滤 + CSS 玻璃降级 */
