@@ -312,7 +312,14 @@ function guestDrop(e: DragEvent) {
 .rail-user .user-mail { font-size: 10.5px; color: var(--stone); }
 
 /* ---- 工作区：命令栏 + 内容 ---- */
-.workspace { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: 96px; }
+.workspace {
+  position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; margin-left: 96px;
+  transition: margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* 侧栏 hover 伸长时把工作区（顶栏+内容卡）一起往右挤，收起时滑回；移动端抽屉保持覆盖式不受影响 */
+@media (min-width: 901px) {
+  .rail:hover ~ .workspace { margin-left: 240px; }
+}
 .cmd-bar {
   position: sticky; top: 12px; z-index: 30;
   margin: 12px 18px 0; height: 52px; flex-shrink: 0;
@@ -434,6 +441,6 @@ function guestDrop(e: DragEvent) {
   .page-shuffle-enter-active, .page-shuffle-leave-active { transition-duration: 0.15s; }
   .shell-enter .rail, .shell-enter .cmd-bar, .shell-enter .content-stack { animation-duration: 0.25s; animation-delay: 0ms; }
   .shell.exiting .rail, .shell.exiting .cmd-bar, .shell.exiting .content-stack { transition-duration: 0.15s; }
-  .rail { transition: none; }
+  .rail, .workspace { transition: none; }
 }
 </style>
