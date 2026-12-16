@@ -41,6 +41,19 @@ const navs = [
 
 const currentPageLabel = computed(() => navs.find((n) => n.path === route.path)?.label ?? '')
 
+/** 切页洗牌动效：路由变化 → 主卡后移再回前 + 幽灵层重排（reduced-motion 不播） */
+const shuffling = ref(false)
+let shuffleTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => route.path, () => {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  shuffling.value = false
+  requestAnimationFrame(() => {
+    shuffling.value = true
+    if (shuffleTimer) clearTimeout(shuffleTimer)
+    shuffleTimer = setTimeout(() => { shuffling.value = false }, 560)
+  })
+})
+
 /** 角标文案：99+ 封顶 */
 function badgeText(n: number) {
   return n > 99 ? '99+' : String(n)
@@ -197,15 +210,22 @@ function guestDrop(e: DragEvent) {
         </div>
       </header>
 
-      <main class="content" @scroll="onContentScroll">
-        <!-- 问答页 / 课堂纪要工作台 keep-alive：跳转其他页面再回来保持现场
-             （问答：会话与输入内容；工作台：已选材料 / 生成进度 / 流式渲染进度） -->
-        <router-view v-slot="{ Component }">
-          <keep-alive include="QAPage,StudioPage">
-            <component :is="Component" />
-          </keep-alive>
-        </router-view>
-      </main>
+      <!-- 卡片堆内容区：页面=浮层卡片，后方两层幽灵卡边；切页时洗牌动效（前推后让） -->
+      <div class="content-stack" :class="{ 'is-shuffling': shuffling }">
+        <div class="stack-ghost g2" aria-hidden="true"></div>
+        <div class="stack-ghost g1" aria-hidden="true"></div>
+        <main class="content" @scroll="onContentScroll">
+          <!-- 问答页 / 课堂纪要工作台 keep-alive：跳转其他页面再回来保持现场
+               （问答：会话与输入内容；工作台：已选材料 / 生成进度 / 流式渲染进度） -->
+          <router-view v-slot="{ Component }">
+            <Transition name="page-shuffle" mode="out-in">
+              <keep-alive include="QAPage,StudioPage">
+                <component :is="Component" />
+              </keep-alive>
+            </Transition>
+          </router-view>
+        </main>
+      </div>
     </div>
 
     <!-- 退出登录确认弹窗（游客无账号：文案更直接，只问是否确认退出） -->
@@ -325,17 +345,59 @@ function guestDrop(e: DragEvent) {
 }
 .cmd-admin:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: 0 4px 18px color-mix(in srgb, var(--accent) 30%, transparent); }
 
-.content {
-  flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column;
-  margin: 12px 18px 18px; border-radius: 18px;
-  background: color-mix(in srgb, var(--bg-page) 55%, transparent);
-  border: 1px solid var(--hairline-soft);
+/* ---- 卡片堆内容区：页面=浮层卡片，后方两层幽灵卡边（仅顶缘露出） ---- */
+.content-stack {
+  position: relative; flex: 1; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  margin: 16px 22px 22px;
 }
+.stack-ghost {
+  position: absolute; left: 0; right: 0; z-index: 0;
+  border-radius: 18px; pointer-events: none;
+  background: color-mix(in srgb, var(--bg-card) 62%, transparent);
+  border: 1px solid var(--hairline-soft);
+  box-shadow: 0 -8px 28px rgba(23, 43, 77, 0.05);
+}
+.stack-ghost.g1 { top: -12px; height: 48px; left: 9px; right: 9px; }
+.stack-ghost.g2 { top: -23px; height: 40px; left: 17px; right: 17px; opacity: 0.65; }
+
+.content {
+  position: relative; z-index: 1;
+  flex: 1; min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--bg-card) 90%, transparent);
+  border: 1px solid var(--hairline-soft);
+  box-shadow: var(--shadow-mockup);
+}
+
+/* ---- 切页洗牌：主卡向后压再弹回最前 + 幽灵层重排 ---- */
+.content-stack.is-shuffling .content { animation: card-shuffle 0.52s cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes card-shuffle {
+  0% { transform: none; box-shadow: var(--shadow-mockup); }
+  38% { transform: translateY(13px) scale(0.973); box-shadow: 0 8px 24px rgba(23, 43, 77, 0.10); }
+  100% { transform: none; box-shadow: var(--shadow-mockup); }
+}
+.content-stack.is-shuffling .stack-ghost.g1 { animation: ghost-restack-1 0.52s cubic-bezier(0.4, 0, 0.2, 1); }
+.content-stack.is-shuffling .stack-ghost.g2 { animation: ghost-restack-2 0.52s cubic-bezier(0.4, 0, 0.2, 1); }
+@keyframes ghost-restack-1 {
+  0%, 100% { transform: none; opacity: 1; }
+  38% { transform: translateY(-10px); opacity: 0.75; }
+}
+@keyframes ghost-restack-2 {
+  0%, 100% { transform: none; opacity: 0.65; }
+  38% { transform: translateY(-12px); opacity: 0.85; }
+}
+
+/* 页面组件进出（out-in）：旧页向后沉，新页向前浮起 */
+.page-shuffle-enter-active { transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.4, 0, 0.2, 1); }
+.page-shuffle-leave-active { transition: opacity 0.16s ease, transform 0.16s ease; }
+.page-shuffle-enter-from { opacity: 0; transform: translateY(14px) scale(0.988); }
+.page-shuffle-leave-to { opacity: 0; transform: translateY(-10px) scale(0.992); }
 
 /* ---- 进站入场 stagger ---- */
 .shell-enter .rail { animation: shell-in 0.42s ease both; animation-delay: 0ms; }
 .shell-enter .cmd-bar { animation: shell-in 0.42s ease both; animation-delay: 40ms; }
-.shell-enter .content { animation: shell-in 0.42s ease both; animation-delay: var(--stagger-main, 80ms); }
+.shell-enter .content-stack { animation: shell-in 0.42s ease both; animation-delay: var(--stagger-main, 80ms); }
 @keyframes shell-in {
   from { opacity: 0; transform: translateY(var(--page-offset, 14px)); }
   to { opacity: 1; transform: none; }
@@ -343,7 +405,7 @@ function guestDrop(e: DragEvent) {
 /* ---- 退出：工作台淡出并轻微下移 ---- */
 .shell.exiting .rail,
 .shell.exiting .cmd-bar,
-.shell.exiting .content {
+.shell.exiting .content-stack {
   opacity: 0; transform: translateY(12px);
   transition: opacity 0.3s ease, transform 0.3s ease;
   pointer-events: none;
@@ -352,6 +414,9 @@ function guestDrop(e: DragEvent) {
 .mask { display: none; }
 
 @media (max-width: 900px) {
+  .content-stack { margin: 10px 12px 14px; }
+  .stack-ghost.g2 { display: none; }
+  .stack-ghost.g1 { top: -9px; left: 6px; right: 6px; }
   .rail {
     transform: translateX(-130%); width: 212px;
     box-shadow: var(--shadow-modal);
@@ -362,8 +427,12 @@ function guestDrop(e: DragEvent) {
   .mask { display: block; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 35; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .shell-enter .rail, .shell-enter .cmd-bar, .shell-enter .content { animation-duration: 0.25s; animation-delay: 0ms; }
-  .shell.exiting .rail, .shell.exiting .cmd-bar, .shell.exiting .content { transition-duration: 0.15s; }
+  .content-stack.is-shuffling .content,
+  .content-stack.is-shuffling .stack-ghost.g1,
+  .content-stack.is-shuffling .stack-ghost.g2 { animation: none; }
+  .page-shuffle-enter-active, .page-shuffle-leave-active { transition-duration: 0.15s; }
+  .shell-enter .rail, .shell-enter .cmd-bar, .shell-enter .content-stack { animation-duration: 0.25s; animation-delay: 0ms; }
+  .shell.exiting .rail, .shell.exiting .cmd-bar, .shell.exiting .content-stack { transition-duration: 0.15s; }
   .rail { transition: none; }
 }
 </style>
