@@ -213,6 +213,30 @@
   --danger-soft: rgba(248, 127, 127, 0.14);
   --el-fill-color-blank: #121c2d;
   --el-text-color-regular: #eef2f8;
+
+  /* Element Plus 全量暗色跟随（fill/border/text 体系，分页器/下拉/表格/按钮统一） */
+  --el-text-color-primary: #eef2f8;
+  --el-text-color-secondary: #b3bed0;
+  --el-text-color-placeholder: #8998ae;
+  --el-text-color-disabled: #78869b;
+  --el-border-color: #29384d;
+  --el-border-color-light: #29384d;
+  --el-border-color-lighter: #243650;
+  --el-border-color-extra-light: #202f50;
+  --el-border-color-dark: #40536d;
+  --el-border-color-darker: #40536d;
+  --el-fill-color: #1b2940;
+  --el-fill-color-light: #1b2940;
+  --el-fill-color-lighter: #202f50;
+  --el-fill-color-extra-light: #121c2d;
+  --el-fill-color-dark: #243650;
+  --el-fill-color-darker: #29384d;
+  --el-bg-color: #121c2d;
+  --el-bg-color-page: #0b1220;
+  --el-bg-color-overlay: #1b2940;
+  --el-disabled-bg-color: #1b2940;
+  --el-disabled-text-color: #78869b;
+  --el-disabled-border-color: #29384d;
 }
 
 * {
@@ -542,6 +566,12 @@ html.theme-fading *::after {
   --el-color-primary-light-8: color-mix(in srgb, var(--accent) 20%, #fff);
   --el-color-primary-light-9: var(--accent-soft);
   --el-color-primary-dark-2: var(--accent-deep);
+  /* EP 语义色跟随品牌 token（danger plain / success / warning 按钮统一） */
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-error: var(--color-danger);
+  --el-color-info: var(--color-info);
 }
 [data-theme='dark'] {
   --el-color-primary-light-3: #9aacff;
@@ -602,6 +632,10 @@ html.theme-fading *::after {
 .el-message-box__btns .el-button--primary {
   --el-button-bg-color: var(--accent); --el-button-border-color: var(--accent); --el-button-text-color: var(--on-primary);
 }
+/* 分页器（background 模式：激活页主色底 + on-primary 文字；暗色随 fill 变量走） */
+.el-pagination { --el-pagination-hover-color: var(--accent); }
+.el-pager li.is-active { color: var(--on-primary) !important; font-weight: 700; }
+.el-pager li:hover:not(.is-active) { color: var(--accent) !important; }
 
 /* ---------- 毛玻璃（壳层专用；性能降级时自动退化为实心底） ---------- */
 .glass {

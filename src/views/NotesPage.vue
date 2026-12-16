@@ -317,16 +317,18 @@ async function retryNote(n: ClassNote) {
       <router-link to="/studio" class="btn btn-primary" style="margin-top: 14px"><AppIcon name="spark" :size="14" /> 前往工作台</router-link>
     </div>
 
-    <!-- 分页条（Element） -->
+    <!-- 分页条（Element）：悬浮玻璃胶囊，固定在内容区底部 -->
     <div v-if="filtered.length" class="pager-bar">
-      <el-pagination
-        v-model:current-page="currentPage"
-        v-model:page-size="pageSizeNum"
-        :page-sizes="[6, 12, 18]"
-        :total="filtered.length"
-        layout="total, sizes, prev, pager, next"
-        background
-      />
+      <div class="pager-pill">
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSizeNum"
+          :page-sizes="[6, 12, 18]"
+          :total="filtered.length"
+          layout="total, sizes, prev, pager, next"
+          background
+        />
+      </div>
     </div>
 
     <!-- 删除确认弹窗 -->
@@ -410,7 +412,10 @@ async function retryNote(n: ClassNote) {
 </template>
 
 <style scoped>
-.page { padding: 28px 32px 48px; max-width: 1200px; width: 100%; margin: 0 auto; }
+.page {
+  padding: 28px 32px 16px; max-width: 1200px; width: 100%; margin: 0 auto;
+  display: flex; flex-direction: column; min-height: 100%; box-sizing: border-box;
+}
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; margin-bottom: 20px; }
 .stat-chips { display: flex; gap: 10px; flex-wrap: wrap; }
 .chip { font-size: 13px; padding: 8px 14px; border-radius: var(--radius-md); font-weight: 500; }
@@ -502,20 +507,52 @@ async function retryNote(n: ClassNote) {
 .nm-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--hairline-soft); }
 
 @media (max-width: 720px) {
-  .page { padding: 20px 16px 40px; }
+  .page { padding: 20px 16px 12px; }
   .filter-row { align-items: stretch; flex-direction: column; }
   .filter-right { flex-direction: column; align-items: stretch; }
   .course-select { width: 100%; }
   .search-box { width: 100%; }
 }
+
+/* ---------- 批量操作条（有选中才出现）：工具栏卡片，与上下留足呼吸 ---------- */
+.batch-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius-md); padding: 10px 14px;
+  margin: 0 0 16px; box-shadow: var(--shadow-card);
+  animation: batch-in 0.22s ease;
+}
+@keyframes batch-in { from { opacity: 0; transform: translateY(-4px); } }
+.batch-count { font-size: 13px; font-weight: 600; color: var(--ink); margin-right: 4px; }
+
+/* ---------- 分页条：悬浮玻璃胶囊，sticky 固定在内容区底部（卡片变少也不上移） ---------- */
+.pager-bar {
+  position: sticky; bottom: 6px; margin-top: auto; padding-top: 18px;
+  display: flex; justify-content: center; z-index: 6;
+  pointer-events: none;
+}
+.pager-pill {
+  pointer-events: auto; display: inline-flex; align-items: center;
+  background: color-mix(in srgb, var(--bg-card) 86%, transparent);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--hairline); border-radius: 12px;
+  padding: 4px 14px; box-shadow: var(--shadow-card);
+}
+.pager-pill :deep(.el-pagination) { --el-pagination-hover-color: var(--accent); }
+
+/* ---------- 多选框：自绘圆角方框（勾选 = 主色底 + 白勾），选中卡片描边 ---------- */
+.nc-check { display: inline-flex; margin-bottom: 2px; }
+.nc-check input {
+  appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0;
+  border: 1.5px solid var(--border-strong); border-radius: 5px;
+  background: var(--canvas); cursor: pointer; flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.nc-check input:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.nc-check input:checked {
+  background: var(--accent) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>") center/12px no-repeat;
+  border-color: var(--accent);
+}
+.nc-check input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.note-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent) inset, var(--shadow-card); }
 </style>
-
-/* 分页与批量操作 */
-.batch-bar { display: flex; align-items: center; gap: 10px; background: var(--brand-soft, #f2f0ff); border: 1px solid var(--brand, var(--accent)); border-radius: 12px; padding: 10px 16px; margin-bottom: 14px; flex-wrap: wrap; }
-.batch-count { font-size: 13px; font-weight: 600; color: var(--ink, #1f2937); margin-right: 4px; }
-.pager-bar { display: flex; justify-content: center; margin-top: 22px; }
-.note-card { position: relative; }
-.note-card.selected { border-color: var(--brand, var(--accent)); box-shadow: 0 0 0 1.5px var(--brand, var(--accent)) inset; }
-.nc-check { position: absolute; top: 12px; right: 12px; z-index: 2; display: flex; }
-.nc-check input { width: 17px; height: 17px; accent-color: var(--brand, var(--accent)); cursor: pointer; }
-
