@@ -9,8 +9,14 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { authModalOpen } from '@/store/auth'
-import { legalApi } from '@/api'
-import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
+import {
+  PRIVACY_POLICY,
+  USER_AGREEMENT,
+  cachedLegalDoc,
+  fetchLegalDoc,
+  type PolicyBlock,
+  type PolicyDoc,
+} from '@/content/policies'
 
 const props = defineProps<{ doc: PolicyDoc | null }>()
 const emit = defineEmits<{ close: []; switch: [PolicyDoc['key']] }>()
@@ -19,37 +25,27 @@ function switchDoc(key: PolicyDoc['key']) {
   if (props.doc?.key !== key) emit('switch', key)
 }
 
-// ---------- 文档内容：后端优先，内置兜底 ----------
-interface Block {
-  h: string | null // 小节标题（# 开头的行），null 表示普通段落
-  ps: string[]
-}
-const remoteBlocks = ref<Block[] | null>(null)
+// ---------- 文档内容：后端优先（带模块级缓存），内置兜底 ----------
+const remoteBlocks = ref<PolicyBlock[] | null>(null)
 const remoteUpdated = ref('')
 
-function parsePolicy(text: string): Block[] {
-  const blocks: Block[] = []
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim()
-    if (!line) continue
-    if (line.startsWith('#')) blocks.push({ h: line.replace(/^#+\s*/, ''), ps: [] })
-    else blocks.push({ h: null, ps: [line] })
-  }
-  return blocks.length ? blocks : [{ h: null, ps: [text.trim()] }]
-}
-
 async function loadRemote(key: PolicyDoc['key']) {
-  try {
-    const r = await legalApi.get(key)
-    if (!r.content.trim()) return
-    remoteBlocks.value = parsePolicy(r.content)
-    if (r.updated_at) remoteUpdated.value = r.updated_at.slice(0, 10)
-  } catch {
-    // 后端不可达 / 未启动：静默回退内置文案
-  }
+  const doc = await fetchLegalDoc(key)
+  // 响应回来时可能已切换 tab / 已关闭：只落缓存，不覆盖当前视图（防止内容串台）
+  if (!doc || props.doc?.key !== key) return
+  remoteBlocks.value = doc.blocks
+  remoteUpdated.value = doc.updated
 }
 
-const viewBlocks = computed<Block[]>(() => {
+/** 打开/切换文档：命中缓存即时呈现，后台再刷新远端（切换不再闪回内置文案） */
+function activate(key: PolicyDoc['key']) {
+  const hit = cachedLegalDoc(key)
+  remoteBlocks.value = hit ? hit.blocks : null
+  remoteUpdated.value = hit ? hit.updated : ''
+  void loadRemote(key)
+}
+
+const viewBlocks = computed<PolicyBlock[]>(() => {
   if (remoteBlocks.value) return remoteBlocks.value
   const d = props.doc
   if (!d) return []
@@ -68,13 +64,14 @@ watch(
     if (v) {
       window.addEventListener('keydown', onEscKey)
       document.body.style.overflow = 'hidden'
-      remoteBlocks.value = null
-      remoteUpdated.value = ''
-      void loadRemote(v.key)
+      activate(v.key)
     } else {
       document.body.style.overflow = authModalOpen.value ? 'hidden' : ''
     }
   },
+  // 着陆页用外层 v-if 挂载本组件：挂载时 doc 已就绪，必须 immediate 才会拉远端，
+  // 否则首次打开永远是内置文案，只有切换过 tab 才触发请求（正是「第一次旧、第二次新」的根源）
+  { immediate: true },
 )
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onEscKey)
@@ -104,7 +101,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
-        <div class="policy-body">
+        <div :key="doc.key" class="policy-body">
           <h2 class="policy-title">{{ doc.title }}</h2>
           <p class="policy-updated">最近更新：{{ remoteUpdated || doc.updated }}</p>
           <template v-for="(b, i) in viewBlocks" :key="i">
@@ -132,7 +129,10 @@ onBeforeUnmount(() => {
   width: 680px; max-width: 100%; margin: auto; position: relative;
   background: var(--canvas); border-radius: 20px; padding: 20px 28px 18px;
   box-shadow: var(--shadow-modal);
-  display: flex; flex-direction: column; max-height: 86vh;
+  display: flex; flex-direction: column;
+  /* 固定高度：切换文档 / 远端刷新带来的内容长度变化不再改变卡片尺寸，
+     居中位置恒定，配合 body :key 归零滚动，彻底消除来回切换的抖动 */
+  height: min(680px, 86vh);
 }
 .policy-x {
   position: absolute; top: 14px; right: 14px;

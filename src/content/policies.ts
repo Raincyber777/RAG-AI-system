@@ -3,6 +3,7 @@
  * 结构化存储（标题 + 更新日期 + 分节段落），由 PolicyModal 统一渲染；
  * 登录弹窗协议勾选处与着陆页页脚均可打开查看
  */
+import { legalApi } from '@/api'
 
 export interface PolicySection {
   h: string
@@ -148,4 +149,60 @@ export const PRIVACY_POLICY: PolicyDoc = {
       ps: ['如对本政策有任何疑问、意见或建议，可通过平台内的「问题反馈」页面提交，或发送邮件至运营团队邮箱 3308177898@qq.com。'],
     },
   ],
+}
+
+/* ---------- 远端文档：模块级缓存 + 解析（PolicyModal 渲染用） ----------
+ * 后端文本（超管在管理端「公告管理 → 协议管理」维护）优先于上面的内置文案。
+ * 缓存必须挂模块而非组件：弹窗随开合反复挂载，挂组件上每次打开都会闪回内置文案；
+ * 入口页挂载时调用 prefetchLegalDocs() 预热，首次打开即可命中缓存。
+ */
+export interface PolicyBlock {
+  h: string | null // 小节标题（# 开头的行），null 表示普通段落
+  ps: string[]
+}
+
+export interface RemotePolicyDoc {
+  blocks: PolicyBlock[]
+  updated: string
+}
+
+/** 后端文本约定：行首 # 为小节标题，其余每行为一个段落 */
+export function parsePolicy(text: string): PolicyBlock[] {
+  const blocks: PolicyBlock[] = []
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    if (line.startsWith('#')) blocks.push({ h: line.replace(/^#+\s*/, ''), ps: [] })
+    else blocks.push({ h: null, ps: [line] })
+  }
+  return blocks.length ? blocks : [{ h: null, ps: [text.trim()] }]
+}
+
+const remoteCache = new Map<PolicyDoc['key'], RemotePolicyDoc>()
+
+/** 命中返回上次拉取的远端文档，未拉取过返回 null */
+export function cachedLegalDoc(key: PolicyDoc['key']): RemotePolicyDoc | null {
+  return remoteCache.get(key) ?? null
+}
+
+/** 拉取远端文档并写入缓存；后端为空或不可达时返回 null（调用方回退内置文案） */
+export async function fetchLegalDoc(key: PolicyDoc['key']): Promise<RemotePolicyDoc | null> {
+  try {
+    const r = await legalApi.get(key)
+    if (!r.content.trim()) return null
+    const doc: RemotePolicyDoc = {
+      blocks: parsePolicy(r.content),
+      updated: r.updated_at ? r.updated_at.slice(0, 10) : '',
+    }
+    remoteCache.set(key, doc)
+    return doc
+  } catch {
+    return null // 后端不可达 / 未启动：静默回退内置文案
+  }
+}
+
+/** 预热两份协议文档（着陆页 / 登录弹窗挂载时调用，消除首次打开的内置文案闪现） */
+export function prefetchLegalDocs(): void {
+  void fetchLegalDoc('terms')
+  void fetchLegalDoc('privacy')
 }

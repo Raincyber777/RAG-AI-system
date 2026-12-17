@@ -18,7 +18,7 @@ import { beginEnter, settleWarp, WARP_PARAMS } from '@/state/spaceWarp'
 import { theme, toggleTheme } from '@/utils/theme'
 import { authApi, faqApi, type CodeChannel, type CodePurpose } from '@/api'
 import { ApiError } from '@/api/http'
-import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
+import { PRIVACY_POLICY, USER_AGREEMENT, prefetchLegalDocs, type PolicyDoc } from '@/content/policies'
 
 const route = useRoute()
 const router = useRouter()
@@ -571,6 +571,8 @@ watch(regEmail, () => {
 
 onMounted(() => {
   window.addEventListener('pointermove', onGlobalPointerMove, { passive: true })
+  // 预取协议文档：用户点开《用户协议》/《隐私政策》时直接命中缓存，不再先闪内置文案再跳远端
+  prefetchLegalDocs()
   // 星域为全局常驻单例（NebulaBackground），本页只注册到达/离开回调
   registerNebulaHandlers({
     onArrive: (n) => {
@@ -639,7 +641,8 @@ onBeforeUnmount(() => {
       <button class="hero-cta hero-anim a4" type="button" @click="startLogin">开 始 使 用</button>
     </div>
 
-    <PolicyModal v-if="policyDoc" :doc="policyDoc" @close="policyDoc = null" @switch="switchPolicy" />
+    <!-- 常驻挂载：开关交给组件内部 v-if + Transition（关闭有离场动画）；远端缓存亦随实例保留 -->
+    <PolicyModal :doc="policyDoc" @close="policyDoc = null" @switch="switchPolicy" />
 
     <Transition name="nv-fade">
       <section v-if="active && active.name === 'login' && !bubbleOpen" class="nv-panel">
@@ -815,7 +818,9 @@ onBeforeUnmount(() => {
         <div v-if="forgotOpen || notFoundOpen" class="forgot-panel">
           <div class="forgot-inner">
             <template v-if="forgotOpen">
+              <button class="forgot-back assist-link" type="button" @click="closeForgot">← 返回登录</button>
               <h3 class="f-title">找回密码</h3>
+              <p class="forgot-sub">先验证身份，再为账号设置新密码</p>
               <!-- 找回方式切换：与登录方式的滑块同款，滑块跟随选中项移动 -->
               <div class="seg-tabs forgot-methods" :data-active="forgotMethod" role="tablist" aria-label="找回方式">
                 <div class="switch-thumb"></div>
@@ -867,10 +872,10 @@ onBeforeUnmount(() => {
                 </button>
               </form>
               <!-- 方式二：管理员在管理端重置 -->
-              <p v-else class="forgot-text">
-                请联系你的班级管理员，在管理端「账号管理」中为该账号重置密码；重置完成后返回这里，使用新密码登录即可。
-              </p>
-              <button class="forgot-back assist-link" type="button" @click="closeForgot">返回登录</button>
+              <div v-else class="forgot-admin">
+                <p class="forgot-text">请联系你的班级管理员，在管理端「账号管理」中为该账号重置密码。</p>
+                <p class="forgot-text">重置完成后返回这里，使用新密码登录即可。</p>
+              </div>
             </template>
             <template v-else>
               <h3 class="f-title notfound-title">此账号未注册</h3>
@@ -1157,6 +1162,7 @@ onBeforeUnmount(() => {
 .bubble-close {
   position: absolute; top: 10px; right: 14px; border: none; background: transparent;
   color: var(--text-weak); font-size: 20px; line-height: 1; padding: 4px; transition: color 0.15s ease;
+  z-index: 5; /* 找回密码/未注册面板（z3）打开时 × 仍可点 */
 }
 .bubble-close:hover { color: var(--pg-hero); }
 
@@ -1226,11 +1232,12 @@ onBeforeUnmount(() => {
 .nv-submit:disabled { opacity: 0.6; }
 .notfound-title { color: var(--accent); }
 .notfound-go {
-  border: none; background: transparent; padding: 2px 4px;
-  color: var(--brand-orange, var(--accent)); font-size: 15px; font-weight: 700;
-  text-align: left; transition: opacity 0.15s ease;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  background: var(--accent-soft); color: var(--accent);
+  border-radius: 10px; padding: 12px; font-size: 14px; font-weight: 700;
+  text-align: center; cursor: pointer; transition: background 0.15s ease;
 }
-.notfound-go:hover { opacity: 0.75; }
+.notfound-go:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 .tab-switch { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 16px; font-size: 14px; color: var(--text-weak); }
 .tab-switch span { padding: 2px 6px; transition: color 0.2s ease; }
 .tab-switch span.on { color: var(--accent); font-weight: 700; }
@@ -1278,16 +1285,21 @@ onBeforeUnmount(() => {
 .forgot-row { text-align: right; margin: -8px 0 0; }
 .forgot-panel {
   position: absolute; inset: 0; z-index: 3;
-  background: var(--pg-glass-strong); border-radius: 12px;
-  display: flex; flex-direction: column; padding: 8px 4px;
-  overflow-y: auto; /* 邮箱找回表单比登录表单略高，超出时面板内部滚动 */
+  /* 全实底（与气泡同色相的不透明色）：玻璃档 0.97 仍会透出底下登录表单的轮廓 */
+  background: var(--pg-autofill);
+  border-radius: 16px; /* 与气泡同圆角，避免四角露底 */
+  display: flex; flex-direction: column;
+  padding: 30px 40px; /* 对齐气泡 40px 内边距：标题/输入与登录表单同一栅格，不再贴边 */
+  overflow-y: auto; /* 内容超高（如出现错误提示）时面板内部滚动 */
 }
 /* 居中交给子级 auto-margin：内容超高时自动退化为顶对齐，配合滚动不会裁掉顶部 */
-.forgot-inner { margin: auto 0; display: flex; flex-direction: column; gap: 14px; padding: 6px 0; }
+.forgot-inner { margin: auto 0; display: flex; flex-direction: column; gap: 14px; }
+.forgot-back { align-self: flex-start; font-size: 13px; cursor: pointer; margin: -2px 0 0; }
+.forgot-sub { font-size: 12.5px; color: var(--text-weak); margin: -8px 0 0; }
 .forgot-form { display: flex; flex-direction: column; gap: 12px; }
-.forgot-back { align-self: center; font-size: 13px; cursor: pointer; }
-.forgot-panel .nv-submit { margin-top: 2px; }
-.forgot-text { font-size: 14px; line-height: 2; color: var(--pg-hero-sub); margin: 0; }
+.forgot-panel .nv-submit { margin-top: 4px; }
+.forgot-admin { display: flex; flex-direction: column; gap: 8px; }
+.forgot-text { font-size: 14px; line-height: 1.9; color: var(--pg-hero-sub); margin: 0; }
 
 @media (max-width: 899px) {
   .bubble-anchor { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
