@@ -4,12 +4,13 @@
  * 挂在内容卡内部（z-index -1：卡片底色之上、页面内容之下），只露在空白处
  * 颜色由主题变量驱动（--hex-line/--hex-fill/--hex-glow）：白天浅蓝、夜间冰川微荧光
  * flip = 水平镜像，让不同页面的簇形态有变化；随内容滚动固定在内容末尾空白处
+ * pos = 'br' 右下（默认，向上渐隐）/ 'tl' 左上（向下渐隐）
  */
-defineProps<{ flip?: boolean }>()
+withDefaults(defineProps<{ flip?: boolean; pos?: 'br' | 'tl' }>(), { pos: 'br' })
 </script>
 
 <template>
-  <div class="hex-decor" :class="{ flip }" aria-hidden="true">
+  <div class="hex-decor" :class="{ flip, tl: pos === 'tl' }" aria-hidden="true">
     <svg viewBox="0 0 208 195" fill="none" xmlns="http://www.w3.org/2000/svg">
       <!-- 描边蜂窝 -->
       <g stroke="var(--hex-line)" stroke-width="1.4">
@@ -50,6 +51,13 @@ defineProps<{ flip?: boolean }>()
 }
 .hex-decor svg { display: block; width: 100%; height: auto; }
 .hex-decor.flip svg { transform: scaleX(-1); }
+/* 左上档位：锚定卡片左上，向下方渐隐 */
+.hex-decor.tl {
+  left: 2%; right: auto; top: 0; bottom: auto;
+  width: min(38%, 480px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.5) 55%, transparent 95%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.5) 55%, transparent 95%);
+}
 @media (max-width: 720px) {
   .hex-decor { display: none; }
 }

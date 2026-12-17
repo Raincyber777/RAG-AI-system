@@ -216,6 +216,7 @@ function guestDrop(e: DragEvent) {
         <div class="stack-ghost g2" aria-hidden="true"></div>
         <div class="stack-ghost g1" aria-hidden="true"></div>
         <main class="content" @scroll="onContentScroll">
+        <HexDecor pos="tl" :flip="route.path.length % 2 === 1" />
         <HexDecor v-if="route.path !== '/qa'" :flip="route.path.length % 2 === 0" />
           <!-- 问答页 / 课堂纪要工作台 keep-alive：跳转其他页面再回来保持现场
                （问答：会话与输入内容；工作台：已选材料 / 生成进度 / 流式渲染进度） -->
