@@ -756,17 +756,12 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export const actionTip = ref('')
-let actionTipTimer: number | undefined
-export function flashActionTip(text: string) {
-  actionTip.value = text
-  if (actionTipTimer) window.clearTimeout(actionTipTimer)
-  actionTipTimer = window.setTimeout(() => (actionTip.value = ''), 2400)
-}
-
 export async function copyMessage(msg: ChatMessage) {
   const ok = await copyText(msg.content)
-  flashActionTip(ok ? '已复制到剪贴板' : '复制失败，请手动选择文本复制')
+  // 复制反馈走全局 ElMessage（与「已开始下载 / 已回滚」同款），不再占用输入框下的提示行；
+  // 共享引擎下悬浮球快问的复制也由此获得反馈
+  if (ok) ElMessage.success('已复制到剪贴板')
+  else ElMessage.error('复制失败，请手动选择文本复制')
   if (ok && msg.qaId) void qaApi.feedback(msg.qaId, 'copy').catch(() => {})
 }
 

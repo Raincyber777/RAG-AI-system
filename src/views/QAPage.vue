@@ -52,7 +52,6 @@ const shownSuggestions = engine.shownSuggestions
 const suggestions = engine.suggestions
 const safetyNotice = engine.safetyNotice
 const healthTip = engine.healthTip
-const actionTip = engine.actionTip
 const quoteMsg = engine.quoteMsg
 const rollbackTarget = engine.rollbackTarget
 const rollbackBusy = engine.rollbackBusy
@@ -730,7 +729,6 @@ void demo
         <p v-if="attachTip" class="composer-tip attach-tip"><AppIcon name="alert" :size="12" /> {{ attachTip }}</p>
         <p v-else-if="voiceTip" class="composer-tip voice-tip">{{ voiceTip }}</p>
         <p v-else-if="healthTip" class="composer-tip health-tip"><AppIcon name="shield" :size="12" /> {{ healthTip }}</p>
-        <p v-else-if="actionTip" class="composer-tip action-tip"><AppIcon name="check" :size="12" /> {{ actionTip }}</p>
         <p v-else class="composer-tip">{{ hasNotes ? '回答由 AI 基于课堂纪要生成，请以引用原文为准' : '回答由 AI 结合全网资料生成，并标注来源与依据' }}</p>
       </footer>
     </section>
@@ -1019,8 +1017,7 @@ void demo
 .quote-x { flex-shrink: 0; display: flex; cursor: pointer; color: var(--steel); background: none; border: none; padding: 2px; }
 .quote-x:hover { color: var(--ink); }
 
-/* 操作提示（复制成功 / 失败等）与回滚报错 */
-.action-tip svg { color: var(--primary); }
+/* 回滚报错（复制成功/失败提示走全局 ElMessage） */
 .rollback-err { font-size: 13px; color: #d92d20; margin-bottom: 10px; }
 
 /* ---------- 输入区 ---------- */
