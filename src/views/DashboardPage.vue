@@ -74,15 +74,17 @@ const barRows = computed(() => chartsData.value?.top_points.length ?? 0)
 const barHeight = computed(() => (barRows.value ? Math.max(120, Math.min(260, barRows.value * 30 + 12)) : 260))
 const cloudHeight = computed(() => barHeight.value)
 
-// 词云溢出自适应：渲染后实测内容高度，超出固定容器则整体等比缩小（下限 0.5）。
+// 词云溢出自适应：外层固定高度居中裁切，内层（测量目标，顶端对齐）scrollHeight 即真实内容高度——
+// 此前直接量居中容器，顶部溢出不计入 scrollHeight，导致首尾行永远裁半个词。
 // 双 rAF 二次测量：首帧布局（字体/图表挂载）可能晚于首次测量，最后一帧后再确认一次
 const cloudRef = ref<HTMLDivElement>()
 const cloudScale = ref(1)
 function fitCloud() {
-  const el = cloudRef.value
-  if (!el) return
-  const avail = el.clientHeight
-  const need = el.scrollHeight
+  const inner = cloudRef.value
+  const outer = inner?.parentElement
+  if (!inner || !outer) return
+  const avail = outer.clientHeight
+  const need = inner.scrollHeight
   cloudScale.value = need > avail && need > 0 ? Math.max(0.35, (avail / need) * 0.98) : 1
 }
 function fitCloudSoon() {
@@ -299,13 +301,15 @@ onBeforeUnmount(() => {
             <AppIcon name="chat" :size="22" class="empty-ico" />
             <span>{{ isGuest ? '登录后查看热门追问' : '暂无追问记录，词云将随提问自动生成' }}</span>
           </div>
-          <div v-else ref="cloudRef" class="cloud" :style="{ transform: `scale(${cloudScale})` }">
-            <span
-              v-for="w in cloudWords"
-              :key="w.t"
-              class="cloud-word"
-              :style="{ fontSize: w.s + 'px', color: w.c, fontWeight: w.bold ? 800 : 500 }"
-            >{{ w.t }}</span>
+          <div v-else class="cloud-center">
+            <div ref="cloudRef" class="cloud" :style="{ transform: `scale(${cloudScale})` }">
+              <span
+                v-for="w in cloudWords"
+                :key="w.t"
+                class="cloud-word"
+                :style="{ fontSize: w.s + 'px', color: w.c, fontWeight: w.bold ? 800 : 500 }"
+              >{{ w.t }}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -349,12 +353,14 @@ onBeforeUnmount(() => {
 }
 .chart-empty .empty-ico { opacity: 0.75; }
 .cloud-wrap { display: flex; }
-/* 词云固定高度（与同行条形图等高）：内容超高时整体等比缩小（fitCloud），不再撑高行高。
-   左对齐紧凑流式排布（不居中）：长短词互相填补空隙，不留大片空白 */
+/* 居中层：固定高度内上下居中裁切内层内容 */
+.cloud-center { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; min-width: 0; }
+/* 词云内层（测量目标，无固定高度）：左对齐紧凑流式排布，长短词互相填补空隙；
+   超出时整体等比缩小（fitCloud），首尾行完整呈现 */
 .cloud {
-  flex: 1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: flex-start;
-  gap: 6px 14px; padding: 14px 12px; line-height: 1.3; height: 100%;
-  overflow: hidden; transform-origin: center center; transition: transform 0.25s ease;
+  width: 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start;
+  gap: 6px 14px; padding: 6px 12px; line-height: 1.3;
+  transform-origin: center center; transition: transform 0.25s ease;
 }
 .cloud-word { transition: opacity 0.15s ease; cursor: default; }
 .cloud-word:hover { opacity: 0.65; }
