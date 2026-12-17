@@ -42,29 +42,31 @@ const doneNotes = computed(() => classNotes.value.filter((n) => n.status === 'do
 const courses = computed(() => [...new Set(doneNotes.value.map((n) => n.course))])
 const notesOfCourse = computed(() => doneNotes.value.filter((n) => n.course === courseId.value))
 const courseOptions = computed(() => courses.value.map((c) => ({ label: c, value: c })))
-const noteOptions = computed(() => [
-  { label: '全部章节', value: 'all' },
-  ...notesOfCourse.value.map((n) => ({ label: n.title, value: n.id })),
-])
+// 章节选项依赖已选课程：未选课程时为空（下拉禁用显示「请选择」），选好课程后给出「全部章节」与具体章节
+const noteOptions = computed(() =>
+  courseId.value
+    ? [{ label: '全部章节', value: 'all' }, ...notesOfCourse.value.map((n) => ({ label: n.title, value: n.id }))]
+    : [],
+)
 
 // ---------- 筛选条件（题型按大类筛选，选择题大类随机包含单选 / 多选 / 不定项） ----------
 const QUIZ_TYPE_GROUPS: QuizTypeGroup[] = ['choice', 'judge', 'blank', 'short']
 const DIFFICULTIES: (QuizDifficulty | '全部')[] = ['全部', '简单', '中等', '困难']
 const COUNTS = [5, 10, 15]
 
-const courseId = ref(courses.value[0] ?? '')
-const noteId = ref('all')
+// 课程 / 章节初始不预选（下拉显示「请选择」），两个都选好后才能生成题目
+const courseId = ref('')
+const noteId = ref('')
 const types = ref<QuizTypeGroup[]>(['choice', 'judge', 'blank'])
 // 难度多选：空数组=全部（「全部」按钮或三档全选都归位为空，即不限难度）
 const difficulties = ref<QuizDifficulty[]>([])
 const count = ref(10)
 
+/** 出题范围是否已选好：课程与章节 / 知识点缺一不可 */
+const scopeReady = computed(() => !!(courseId.value && noteId.value))
+
 watch(courseId, () => {
-  noteId.value = 'all'
-})
-// 纪要列表异步加载完成后，默认选中第一个课程
-watch(courses, (list) => {
-  if (!courseId.value && list.length) courseId.value = list[0]!
+  noteId.value = ''
 })
 
 function toggleType(t: QuizTypeGroup) {
@@ -133,7 +135,7 @@ function filterObj(): QuizFilter {
 }
 
 function startGenerate() {
-  if (genState.value === 'generating') return
+  if (genState.value === 'generating' || !scopeReady.value) return
   clearTimers()
   genState.value = 'generating'
   progress.value = 0
@@ -484,7 +486,10 @@ function detailRemove() {
             </div>
             <div class="field">
               <label class="field-label">章节 / 知识点</label>
-              <AppSelect v-model="noteId" :options="noteOptions" :disabled="genState === 'generating'" aria-label="选择章节 / 知识点" />
+              <AppSelect
+                v-model="noteId" :options="noteOptions" placeholder="请选择"
+                :disabled="!courseId || genState === 'generating'" aria-label="选择章节 / 知识点"
+              />
             </div>
             <div class="field span-2">
               <label class="field-label">题型（可多选，选择题随机生成单选 / 多选 / 不定项）</label>
@@ -532,8 +537,9 @@ function detailRemove() {
             </div>
           </div>
           <div class="gen-row">
-            <p class="field-hint">题目基于所选课堂的纪要内容生成，作答后立即批改并同步错题本</p>
-            <button class="btn btn-primary" type="button" :disabled="genState === 'generating'" @click="startGenerate()">
+            <p v-if="!scopeReady" class="field-hint warn">请先选择课程与章节 / 知识点，再点击「生成题目」</p>
+            <p v-else class="field-hint">题目基于所选课堂的纪要内容生成，作答后立即批改并同步错题本</p>
+            <button class="btn btn-primary" type="button" :disabled="genState === 'generating' || !scopeReady" @click="startGenerate()">
               <AppIcon name="spark" :size="15" /> 生成题目
             </button>
           </div>
@@ -983,11 +989,12 @@ function detailRemove() {
   display: inline-flex; align-items: center; justify-content: center;
 }
 
-/* 筛选区 */
-.filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
+/* 筛选区（行距加大：课程 / 题型 / 难度三行之间留出呼吸感） */
+.filter-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 20px; }
 .filter-grid .field { margin: 0; }
 .span-2 { grid-column: span 2; }
-.f-row { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; }
+.f-row { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 20px; }
+.field-hint.warn { color: var(--brand-orange); }
 .gen-row {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hairline-soft);
