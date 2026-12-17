@@ -50,19 +50,21 @@ function tooltipStyle() {
   }
 }
 
-// 词云：字号按命中次数缩放；橙色单色系按热度分级（热→冷）；词量多时整体字号收缩，
-// 配合渲染后的溢出缩放（fitCloud），词云在固定高度内始终完整呈现
+// 词云：字号与颜色深浅都由重要程度（命中占比）决定——热度越高字号越大、颜色越深、字重越粗；
+// 词量多时整体字号收缩，配合渲染后的溢出缩放（fitCloud），词云在固定高度内始终完整呈现
 const CLOUD_TIERS = CHART_COLORS.dark.cloud
 const cloudWords = computed(() => {
   const list = [...(chartsData.value?.cloud ?? [])].sort((a, b) => b.count - a.count)
   const max = Math.max(...list.map((w) => w.count), 1)
   const sizeFactor = list.length > 28 ? 0.7 : list.length > 16 ? 0.82 : 1
-  return list.map((w, i) => {
-    const tier = Math.min(3, Math.floor((i / Math.max(list.length, 1)) * 4))
+  return list.map((w) => {
+    const heat = w.count / max
+    const tier = heat > 0.6 ? 0 : heat > 0.35 ? 1 : heat > 0.15 ? 2 : 3
     return {
       t: w.text,
       s: Math.round((11 + (w.count / max) * 14) * sizeFactor),
       c: chartColors().cloud[tier]!,
+      bold: heat > 0.35,
     }
   })
 })
@@ -81,7 +83,7 @@ function fitCloud() {
   if (!el) return
   const avail = el.clientHeight
   const need = el.scrollHeight
-  cloudScale.value = need > avail && need > 0 ? Math.max(0.5, (avail / need) * 0.98) : 1
+  cloudScale.value = need > avail && need > 0 ? Math.max(0.35, (avail / need) * 0.98) : 1
 }
 function fitCloudSoon() {
   void nextTick(() => {
@@ -302,7 +304,7 @@ onBeforeUnmount(() => {
               v-for="w in cloudWords"
               :key="w.t"
               class="cloud-word"
-              :style="{ fontSize: w.s + 'px', color: w.c, fontWeight: w.s > 20 ? 700 : 500 }"
+              :style="{ fontSize: w.s + 'px', color: w.c, fontWeight: w.bold ? 800 : 500 }"
             >{{ w.t }}</span>
           </div>
         </div>
@@ -347,10 +349,11 @@ onBeforeUnmount(() => {
 }
 .chart-empty .empty-ico { opacity: 0.75; }
 .cloud-wrap { display: flex; }
-/* 词云固定高度（与同行条形图等高）：内容超高时整体等比缩小（fitCloud），不再撑高行高 */
+/* 词云固定高度（与同行条形图等高）：内容超高时整体等比缩小（fitCloud），不再撑高行高。
+   左对齐紧凑流式排布（不居中）：长短词互相填补空隙，不留大片空白 */
 .cloud {
-  flex: 1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center;
-  gap: 8px 18px; padding: 14px 10px; line-height: 1.4; height: 100%;
+  flex: 1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: flex-start;
+  gap: 6px 14px; padding: 14px 12px; line-height: 1.3; height: 100%;
   overflow: hidden; transform-origin: center center; transition: transform 0.25s ease;
 }
 .cloud-word { transition: opacity 0.15s ease; cursor: default; }
