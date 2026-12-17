@@ -135,6 +135,10 @@
   --on-primary: #ffffff;
   /* 占位文字（浅色与弱文字同值，暗色独立） */
   --text-placeholder: #94a3b8;
+  /* 卡内蜂巢装饰（HexDecor）：白天浅蓝隐纹 */
+  --hex-line: rgba(23, 43, 77, 0.10);
+  --hex-fill: rgba(49, 94, 251, 0.10);
+  --hex-glow: rgba(49, 94, 251, 0.06);
 }
 
 /* ===== Midnight Indigo 夜间主题（冰川蓝 Glacier Blue；白天模式不受影响） ===== */
@@ -165,6 +169,10 @@
   --on-primary: #0b1220;
   /* 占位文字独立层级（弱于辅助文字，但仍可读） */
   --text-placeholder: #8998ae;
+  /* 卡内蜂巢装饰：夜间冰川微荧光（亮度克制，只当纹理） */
+  --hex-line: rgba(143, 166, 214, 0.16);
+  --hex-fill: rgba(130, 155, 255, 0.14);
+  --hex-glow: rgba(130, 155, 255, 0.07);
 
   --bg-hover: #243650;
   --surface-soft: #1b2940;
