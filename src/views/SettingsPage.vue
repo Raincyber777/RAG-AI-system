@@ -83,6 +83,7 @@ const timers: Record<'phone' | 'email', number> = { phone: 0, email: 0 }
 // 敏感信息默认以「·」展示，点眼睛查看真实内容
 const showPhone = ref(false)
 const showNewPhone = ref(false)
+const showEmail = ref(false) // 邮箱脱敏显示：默认全遮，点眼睛查看
 const showPwdOld = ref(false)
 const showPwdNew = ref(false)
 const showPwdConfirm = ref(false)
@@ -330,7 +331,15 @@ async function updatePassword() {
           <div class="field">
             <label class="field-label">邮箱</label>
             <div v-if="!email.changing" class="locked-row">
-              <input class="input input-locked" :value="userProfile.email" readonly aria-label="当前邮箱" />
+              <div class="secret-wrap flex-1">
+                <input
+                  class="input input-locked" :value="showEmail ? userProfile.email : (userProfile.email || '').replace(/./g, '·')"
+                  readonly aria-label="当前邮箱（点眼睛查看）"
+                />
+                <button type="button" class="eye-btn" :aria-label="showEmail ? '隐藏邮箱' : '显示邮箱'" @click="showEmail = !showEmail">
+                  <AppIcon :name="showEmail ? 'eye-off' : 'eye'" :size="15" />
+                </button>
+              </div>
               <button class="btn btn-secondary change-btn" @click="startEmail">更换</button>
             </div>
             <div v-else class="change-panel">
@@ -372,7 +381,7 @@ async function updatePassword() {
             <div class="field">
               <label class="field-label">当前密码</label>
               <div class="secret-wrap">
-                <input v-model="pwdForm.old" class="input" :type="showPwdOld ? 'text' : 'password'" placeholder="请输入当前密码" autocomplete="current-password" />
+                <input v-model="pwdForm.old" class="input" :type="showPwdOld ? 'text' : 'password'" placeholder="请输入当前密码" autocomplete="new-password" />
                 <button type="button" class="eye-btn" :aria-label="showPwdOld ? '隐藏当前密码' : '显示当前密码'" @click="showPwdOld = !showPwdOld">
                   <AppIcon :name="showPwdOld ? 'eye-off' : 'eye'" :size="15" />
                 </button>

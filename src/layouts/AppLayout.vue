@@ -179,7 +179,6 @@ function guestDrop(e: DragEvent) {
           </span>
           <span class="rail-label rail-user">
             <span class="user-name">{{ isGuest ? '游客' : userProfile.name }}</span>
-            <span class="user-mail ellipsis">{{ isGuest ? '仅可浏览' : userProfile.email }}</span>
           </span>
         </button>
         <button class="rail-item" @click="showLogoutConfirm = true" title="退出登录">
@@ -312,7 +311,6 @@ function guestDrop(e: DragEvent) {
 .avatar-photo { object-fit: cover; width: 22px; height: 22px; }
 .avatar-guest { background: var(--surface); color: var(--stone); }
 .rail-user .user-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
-.rail-user .user-mail { font-size: 10.5px; color: var(--stone); }
 
 /* ---- 工作区：命令栏 + 内容 ---- */
 .workspace {

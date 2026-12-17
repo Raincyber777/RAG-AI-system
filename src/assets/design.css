@@ -410,6 +410,22 @@ button {
   border: 2px solid var(--primary); padding: 9px 11px;
 }
 .input::placeholder, .textarea::placeholder { color: var(--text-placeholder); }
+/* 浏览器自动填充覆盖：Chrome/Safari autofill 默认强制浅底色，在深色主题下突兀，
+   用内阴影铺满主题底色并锁定文字色，保证自动填充过的输入框仍与整体一致 */
+.input:-webkit-autofill,
+.textarea:-webkit-autofill,
+.select:-webkit-autofill,
+.input:-webkit-autofill:hover,
+.textarea:-webkit-autofill:hover,
+.select:-webkit-autofill:hover,
+.input:-webkit-autofill:focus,
+.textarea:-webkit-autofill:focus,
+.select:-webkit-autofill:focus {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+  transition: background-color 9999s ease-in-out 0s;
+}
 /* 全局原生输入占位符（各视图自建搜索框等） */
 input::placeholder, textarea::placeholder { color: var(--text-placeholder); opacity: 1; }
 

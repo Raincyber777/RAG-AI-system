@@ -1376,7 +1376,7 @@ onBeforeUnmount(() => {
 
           <!-- 空态 -->
           <div v-if="genState === 'idle' && !note" class="note-empty">
-            <div class="note-empty-icon"><GlowDot dim :size="14" color="var(--accent)" /><AppIcon name="spark" :size="26" /></div>
+            <div class="note-empty-icon"><AppIcon name="spark" :size="26" /></div>
             <div class="h4">纪要将在这里生成</div>
             <p class="text-sm">按「课程主题 / 核心知识点 / 重要定义与公式 / 重点问题」自动生成<br />课堂中没有的内容会自动省略</p>
           </div>
@@ -1540,7 +1540,6 @@ onBeforeUnmount(() => {
 .page { padding: 28px 32px 48px; max-width: 1280px; width: 100%; margin: 0 auto; }
 .warp-enter { animation: warp-page-in 0.5s cubic-bezier(0.3, 0.7, 0.3, 1) var(--stagger-main, 80ms) both; }
 .title-anchor { margin-right: 10px; vertical-align: -1px; }
-.note-empty-icon .glow-dot { margin-right: 8px; vertical-align: -4px; }
 @keyframes warp-page-in {
   from { opacity: 0.25; transform: translateX(var(--enter-x, 0px)) translateY(var(--page-offset, 14px)); }
   to { opacity: 1; transform: none; }
@@ -1698,8 +1697,8 @@ onBeforeUnmount(() => {
 
 /* 开始生成纪要按钮：悬停变浅蓝（不做加深），避免大面积深蓝发闷 */
 .gen-btn:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--primary) 78%, #fff);
-  border-color: color-mix(in srgb, var(--primary) 78%, #fff);
+  background: color-mix(in srgb, var(--primary) 58%, #fff);
+  border-color: color-mix(in srgb, var(--primary) 58%, #fff);
 }
 .gen-btn:active:not(:disabled) {
   background: var(--primary);
