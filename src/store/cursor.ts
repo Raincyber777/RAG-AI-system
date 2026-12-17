@@ -6,6 +6,8 @@ export const cursorState = reactive({
   active: false,
   /** 按下 */
   pressed: false,
-  /** 悬停输入框：隐藏箭头显示文字插入符 */
+  /** 悬停可编辑输入框：隐藏箭头显示文字插入符 */
   text: false,
+  /** 悬停只读/禁用的文本输入框：显示禁止光标（如个人设置的锁定手机号/邮箱） */
+  blocked: false,
 })
