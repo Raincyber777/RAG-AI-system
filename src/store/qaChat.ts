@@ -270,9 +270,17 @@ async function syncNoteSessions() {
   if (isGuest.value) return
   try {
     for (const s of await qaApi.sessions()) {
-      if (s.note && s.question_count > 0 && !qaSessions.value.some((x) => x.id === String(s.note))) {
-        qaSessions.value.push({ id: String(s.note), title: noteSessionTitle(String(s.note), s.title), noteId: String(s.note) })
-      }
+      if (s.question_count <= 0) continue // 没真实发生过问答的空壳不入目录
+      // 课内对话以纪要 id 为条目 id；自由对话（note=null）以 ref 为条目 id——
+      // 后端目录即自愈源：本地目录丢失（换浏览器/清缓存/历史 bug 清空）时可从库里找回，
+      // 已删除的会话在后端是软删且连带清记录，不会误恢复
+      const id = s.note ? String(s.note) : s.ref
+      if (qaSessions.value.some((x) => x.id === id)) continue
+      qaSessions.value.push({
+        id,
+        title: s.note ? noteSessionTitle(id, s.title) : s.title,
+        noteId: s.note ? String(s.note) : undefined,
+      })
     }
   } catch { /* 目录拉取失败不阻塞页面 */ }
 }
@@ -857,6 +865,12 @@ export async function initEngine() {
   if (initialized) return
   initialized = true
   window.addEventListener('pagehide', reportDwellKeepalive)
+  // 必须先恢复本地目录再拉纪要：classNotes 每次刷新都从空到有，
+  // 会触发「纪要被删除→同步移除」watch 重赋值 qaSessions（新数组引用），
+  // 深度持久化 watch 随即把目录写回 localStorage——若此刻还没恢复，
+  // 用户会话目录会被空列表覆盖（刷新后对话全消失的根因）
+  const restored = loadFreeSessions()
+  if (restored.length) qaSessions.value = [...restored, ...qaSessions.value]
   await ensureNotesLoaded()
   if (!isGuest.value) {
     qaApi.suggestions()
@@ -865,8 +879,6 @@ export async function initEngine() {
       })
       .catch(() => {})
   }
-  const restored = loadFreeSessions()
-  if (restored.length) qaSessions.value = [...restored, ...qaSessions.value]
   await syncNoteSessions()
   const savedActive = localStorage.getItem(`zy_qa_active:${uidKey()}`) || ''
   activeSessionId.value = qaSessions.value.some((x) => x.id === savedActive)
