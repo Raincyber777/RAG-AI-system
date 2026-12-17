@@ -28,8 +28,8 @@ export interface AuthPayload {
 
 /** 注册验证码的接收通道（phone=短信到手机号）；可用性由 /auth/code-channels/ 协商 */
 export type CodeChannel = 'email' | 'phone'
-/** 验证码用途：注册 / 更换手机号 / 更换邮箱（换绑固定发到绑定邮箱） */
-export type CodePurpose = 'register' | 'change_phone' | 'change_email'
+/** 验证码用途：注册 / 更换手机号 / 更换邮箱（换绑固定发到绑定邮箱）/ 重置密码（忘记密码找回） */
+export type CodePurpose = 'register' | 'change_phone' | 'change_email' | 'reset_password'
 
 export interface CodeSendResult {
   detail: string
@@ -64,6 +64,9 @@ export const authApi = {
   },
   changePassword: (old_password: string, new_password: string) =>
     request<void>('/auth/password/', { method: 'POST', data: { old_password, new_password } }),
+  /** 忘记密码自助找回：注册邮箱收码验证身份后直接设置新密码（无需登录） */
+  forgotPassword: (email: string, code: string, password: string) =>
+    request<{ detail: string }>('/auth/password/forgot/', { method: 'POST', data: { email, code, password } }),
 }
 
 // ---------- 课堂纪要 ----------

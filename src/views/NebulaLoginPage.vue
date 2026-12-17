@@ -16,7 +16,7 @@ import { registerNebulaHandlers, getNebula } from '@/state/nebulaService'
 import { login as authLogin, register as authRegister } from '@/store/auth'
 import { beginEnter, settleWarp, WARP_PARAMS } from '@/state/spaceWarp'
 import { theme, toggleTheme } from '@/utils/theme'
-import { authApi, faqApi, type CodeChannel } from '@/api'
+import { authApi, faqApi, type CodeChannel, type CodePurpose } from '@/api'
 import { ApiError } from '@/api/http'
 import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
 
@@ -83,6 +83,11 @@ const agree = ref(false)
 const policyDoc = ref<PolicyDoc | null>(null)
 
 function showPolicy(key: PolicyDoc['key']) {
+  policyDoc.value = key === 'terms' ? USER_AGREEMENT : PRIVACY_POLICY
+}
+
+/** 协议弹窗内的文档切换：滑块与内容跟随所选 tab */
+function switchPolicy(key: PolicyDoc['key']) {
   policyDoc.value = key === 'terms' ? USER_AGREEMENT : PRIVACY_POLICY
 }
 
@@ -444,6 +449,105 @@ function switchTab(t: 'login' | 'register') {
   forgotOpen.value = false
 }
 
+/* ---------- 忘记密码：方式一 邮箱验证码自助找回；方式二 联系管理员重置 ---------- */
+const forgotMethod = ref<'email' | 'admin'>('email')
+const forgotEmail = ref('')
+const forgotCode = ref('')
+const forgotPwd = ref('')
+const forgotConfirm = ref('')
+const forgotError = ref('')
+const forgotLoading = ref(false)
+const forgotSending = ref(false)
+const forgotCountdown = ref(0)
+let forgotTimer: ReturnType<typeof setInterval> | null = null
+const showForgotPwd = ref(false)
+const forgotMismatch = computed(() => forgotConfirm.value.length > 0 && forgotConfirm.value !== forgotPwd.value)
+
+function stopForgotCountdown() {
+  if (forgotTimer) {
+    clearInterval(forgotTimer)
+    forgotTimer = null
+  }
+  forgotCountdown.value = 0
+}
+
+/** 打开找回面板：从登录表单进来时预填已输入的邮箱 */
+function openForgot() {
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(loginAccount.value.trim())) forgotEmail.value = loginAccount.value.trim()
+  forgotMethod.value = 'email'
+  forgotError.value = ''
+  forgotOpen.value = true
+}
+
+/** 关闭找回面板并复位表单，回到登录 */
+function closeForgot() {
+  forgotOpen.value = false
+  forgotError.value = ''
+  stopForgotCountdown()
+}
+
+async function sendForgotCode() {
+  if (forgotSending.value || forgotCountdown.value > 0) return
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(forgotEmail.value.trim())) {
+    forgotError.value = '请先填写注册时绑定的邮箱'
+    return
+  }
+  forgotError.value = ''
+  forgotSending.value = true
+  try {
+    const res = await authApi.sendCode('email' as CodeChannel, forgotEmail.value.trim(), 'reset_password' as CodePurpose)
+    if (res.dev_code) forgotCode.value = res.dev_code
+    showToast('验证码已发送至您的邮箱，请查收')
+    forgotCountdown.value = 60
+    forgotTimer = setInterval(() => {
+      forgotCountdown.value -= 1
+      if (forgotCountdown.value <= 0 && forgotTimer) {
+        clearInterval(forgotTimer)
+        forgotTimer = null
+      }
+    }, 1000)
+  } catch (e) {
+    forgotError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
+  } finally {
+    forgotSending.value = false
+  }
+}
+
+async function submitForgot() {
+  if (forgotLoading.value) return
+  forgotError.value = ''
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(forgotEmail.value.trim())) {
+    forgotError.value = '请填写注册时绑定的邮箱'
+    return
+  }
+  if (!forgotCode.value.trim()) {
+    forgotError.value = '请输入邮箱验证码'
+    return
+  }
+  if (forgotPwd.value.length < 8) {
+    forgotError.value = '新密码至少需要 8 位'
+    return
+  }
+  if (forgotConfirm.value !== forgotPwd.value) {
+    forgotError.value = '两次输入的新密码不一致'
+    return
+  }
+  forgotLoading.value = true
+  try {
+    const res = await authApi.forgotPassword(forgotEmail.value.trim(), forgotCode.value.trim(), forgotPwd.value)
+    showToast(res.detail || '密码已重置，请使用新密码登录')
+    const email = forgotEmail.value.trim()
+    closeForgot()
+    // 回到登录表单并预填邮箱，直接用新密码登录
+    loginAccount.value = email
+    switchTab('login')
+  } catch (e) {
+    forgotError.value = e instanceof ApiError ? e.message : '网络异常，请稍后再试'
+  } finally {
+    forgotLoading.value = false
+  }
+}
+
 /** 未注册弹窗 → 去注册：关闭弹窗并切到注册表单 */
 function goRegister() {
   notFoundOpen.value = false
@@ -512,6 +616,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', onViewportResize)
   window.removeEventListener('pointermove', onGlobalPointerMove)
   if (codeTimer) clearInterval(codeTimer)
+  stopForgotCountdown()
   document.removeEventListener('pointerdown', onDocPointerDown, true)
   document.removeEventListener('keydown', onDocKeydown, true)
   registerNebulaHandlers(null)
@@ -534,7 +639,7 @@ onBeforeUnmount(() => {
       <button class="hero-cta hero-anim a4" type="button" @click="startLogin">开 始 使 用</button>
     </div>
 
-    <PolicyModal v-if="policyDoc" :doc="policyDoc" @close="policyDoc = null" />
+    <PolicyModal v-if="policyDoc" :doc="policyDoc" @close="policyDoc = null" @switch="switchPolicy" />
 
     <Transition name="nv-fade">
       <section v-if="active && active.name === 'login' && !bubbleOpen" class="nv-panel">
@@ -647,7 +752,7 @@ onBeforeUnmount(() => {
                 {{ authLoading ? '登录中…' : loginVerified ? '登 录' : '请输入图形验证码' }}
               </button>
               <p class="forgot-row">
-                <button class="assist-link" type="button" @click="forgotOpen = true">忘记密码？</button>
+                <button class="assist-link" type="button" @click="openForgot">忘记密码？</button>
               </p>
             </form>
             <form v-else key="register" class="f-card" @submit.prevent="submitRegister">
@@ -708,18 +813,71 @@ onBeforeUnmount(() => {
           <span :class="{ on: loginTab === 'register' }" @click="switchTab('register')">注册</span>
         </div>
         <div v-if="forgotOpen || notFoundOpen" class="forgot-panel">
-          <template v-if="forgotOpen">
-            <h3 class="f-title">找回密码</h3>
-            <p class="forgot-text">
-              为保障账号安全，当前版本暂不支持自助找回密码。请联系班级管理员，在管理端为您重置密码后使用新密码登录。
-            </p>
-            <button class="nv-submit" type="button" @click="forgotOpen = false">返回登录</button>
-          </template>
-          <template v-else>
-            <h3 class="f-title notfound-title">此账号未注册</h3>
-            <p class="forgot-text">该邮箱还未创建账号，先去注册一个吧～</p>
-            <button class="notfound-go" type="button" @click="goRegister">去注册 →</button>
-          </template>
+          <div class="forgot-inner">
+            <template v-if="forgotOpen">
+              <h3 class="f-title">找回密码</h3>
+              <!-- 找回方式切换：与登录方式的滑块同款，滑块跟随选中项移动 -->
+              <div class="seg-tabs forgot-methods" :data-active="forgotMethod" role="tablist" aria-label="找回方式">
+                <div class="switch-thumb"></div>
+                <button class="seg-btn" :class="{ on: forgotMethod === 'email' }" type="button" @click="forgotMethod = 'email'">
+                  邮箱验证码找回
+                </button>
+                <button class="seg-btn" :class="{ on: forgotMethod === 'admin' }" type="button" @click="forgotMethod = 'admin'">
+                  联系管理员重置
+                </button>
+              </div>
+              <!-- 方式一：注册邮箱收码，验证后直接设置新密码 -->
+              <form v-if="forgotMethod === 'email'" class="forgot-form" @submit.prevent="submitForgot">
+                <input v-model.trim="forgotEmail" class="nv-input" type="email" placeholder="注册时绑定的邮箱" autocomplete="email" />
+                <div class="code-row">
+                  <input v-model.trim="forgotCode" class="nv-input" placeholder="6 位验证码" maxlength="6" inputmode="numeric" />
+                  <button class="code-btn" type="button" :disabled="forgotSending || forgotCountdown > 0" @click="sendForgotCode">
+                    {{ forgotSending ? '发送中…' : forgotCountdown > 0 ? `${forgotCountdown}s 后重发` : '获取验证码' }}
+                  </button>
+                </div>
+                <div class="pwd-wrap">
+                  <input
+                    v-model="forgotPwd"
+                    class="nv-input"
+                    :type="showForgotPwd ? 'text' : 'password'"
+                    placeholder="设置新密码（至少 8 位）"
+                    autocomplete="new-password"
+                  />
+                  <button class="eye" type="button" tabindex="-1" @click="showForgotPwd = !showForgotPwd">
+                    <AppIcon :name="showForgotPwd ? 'eye' : 'lock'" :size="16" />
+                  </button>
+                </div>
+                <div class="pwd-wrap">
+                  <input
+                    v-model="forgotConfirm"
+                    class="nv-input"
+                    :type="showForgotPwd ? 'text' : 'password'"
+                    :class="{ 'reg-mismatch': forgotMismatch }"
+                    placeholder="确认新密码"
+                    autocomplete="new-password"
+                  />
+                  <button class="eye" type="button" tabindex="-1" @click="showForgotPwd = !showForgotPwd">
+                    <AppIcon :name="showForgotPwd ? 'eye' : 'lock'" :size="16" />
+                  </button>
+                </div>
+                <p v-if="forgotMismatch" class="nv-form-err">两次输入的新密码不一致</p>
+                <p v-if="forgotError" class="nv-form-err">{{ forgotError }}</p>
+                <button class="nv-submit" type="submit" :disabled="forgotLoading">
+                  {{ forgotLoading ? '重置中…' : '重置密码' }}
+                </button>
+              </form>
+              <!-- 方式二：管理员在管理端重置 -->
+              <p v-else class="forgot-text">
+                请联系你的班级管理员，在管理端「账号管理」中为该账号重置密码；重置完成后返回这里，使用新密码登录即可。
+              </p>
+              <button class="forgot-back assist-link" type="button" @click="closeForgot">返回登录</button>
+            </template>
+            <template v-else>
+              <h3 class="f-title notfound-title">此账号未注册</h3>
+              <p class="forgot-text">该邮箱还未创建账号，先去注册一个吧～</p>
+              <button class="notfound-go" type="button" @click="goRegister">去注册 →</button>
+            </template>
+          </div>
         </div>
       </div>
     </div>
@@ -1099,6 +1257,8 @@ onBeforeUnmount(() => {
   transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .seg-tabs[data-active='phone'] .switch-thumb { transform: translateX(100%); }
+/* 找回方式切换复用同款滑块：email 在左默认，admin 在右滑到右侧 */
+.seg-tabs[data-active='admin'] .switch-thumb { transform: translateX(100%); }
 .seg-btn {
   position: relative; z-index: 1; flex: 1; border: none; background: transparent;
   padding: 10px 0; font-size: 13.5px; font-weight: 600;
@@ -1119,9 +1279,14 @@ onBeforeUnmount(() => {
 .forgot-panel {
   position: absolute; inset: 0; z-index: 3;
   background: var(--pg-glass-strong); border-radius: 12px;
-  display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 8px 4px;
+  display: flex; flex-direction: column; padding: 8px 4px;
+  overflow-y: auto; /* 邮箱找回表单比登录表单略高，超出时面板内部滚动 */
 }
-.forgot-panel .nv-submit { margin-top: 6px; }
+/* 居中交给子级 auto-margin：内容超高时自动退化为顶对齐，配合滚动不会裁掉顶部 */
+.forgot-inner { margin: auto 0; display: flex; flex-direction: column; gap: 14px; padding: 6px 0; }
+.forgot-form { display: flex; flex-direction: column; gap: 12px; }
+.forgot-back { align-self: center; font-size: 13px; cursor: pointer; }
+.forgot-panel .nv-submit { margin-top: 2px; }
 .forgot-text { font-size: 14px; line-height: 2; color: var(--pg-hero-sub); margin: 0; }
 
 @media (max-width: 899px) {
