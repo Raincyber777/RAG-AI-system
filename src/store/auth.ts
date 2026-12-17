@@ -9,6 +9,7 @@ import { ref } from 'vue'
 
 import { authApi, type ApiRole, type ApiUser, type AuthPayload, type CodeChannel } from '@/api'
 import { clearTokens, getRefresh, getToken, saveTokens, setAuthExpiredHandler } from '@/api/http'
+import { theme } from '@/utils/theme'
 
 export type AuthMode = 'login' | 'register' | 'forgot'
 export type Role = ApiRole
@@ -120,7 +121,7 @@ export function applyAuthPayload(payload: AuthPayload) {
   authModalOpen.value = false
 }
 
-/** 管理端跳转入口：携带 token 与身份的 SSO 地址 */
+/** 管理端跳转入口：携带 token 与身份的 SSO 地址（thm = 主题跟随，两端 localStorage 独立故需同步） */
 export function buildAdminSsoUrl(): string {
   const u = currentUser.value
   const q = new URLSearchParams({
@@ -130,6 +131,7 @@ export function buildAdminSsoUrl(): string {
     r: role.value,
     t: getToken(),
     rt: getRefresh(),
+    thm: theme.value,
   })
   return `${ADMIN_ORIGIN}/?${q.toString()}`
 }

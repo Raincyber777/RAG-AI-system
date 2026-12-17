@@ -87,9 +87,12 @@
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
-      // 主题防闪烁：Vue 挂载前先定 data-theme（localStorage 用户选择优先，否则跟随系统）
+      // 主题防闪烁 + 跨端同步：URL 带 thm 参数（SSO 跳转携带另一端主题）时优先保存并应用；
+      // 否则 localStorage 用户选择优先；再否则跟随系统
       ;(function () {
         try {
+          var thm = new URLSearchParams(location.search).get('thm')
+          if (thm === 'dark' || thm === 'light') localStorage.setItem('zy_theme', thm)
           var t = localStorage.getItem('zy_theme')
           if (t !== 'dark' && t !== 'light') {
             t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
