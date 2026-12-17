@@ -26,16 +26,20 @@ const ballRef = ref<HTMLElement | null>(null)
 const drawerOpen = ref(false)
 
 // 位置与收纳（拖拽 + 贴边 1/4 隐藏）
-const BALL = 52
+const BALL = 56
 const EDGE_GAP = 8
 const SNAP_HIDE = BALL * 0.25
 const SNAP_ZONE = 64
+// 悬停展开为胶囊（56 → 104px）：拖拽中 / 贴边收纳态 / 面板打开时不展开
+const EXPAND_W = 104
+const hovered = ref(false)
 const pos = reactive({ x: -1, y: -1 })
 const snap = ref('')
 const snapping = ref(false)
-let dragging = false
+const dragging = ref(false)
 let moved = false
 let offset = { x: 0, y: 0 }
+const expanded = computed(() => hovered.value && !dragging.value && !snap.value && !open.value)
 
 const restored = (() => {
   try {
@@ -82,7 +86,7 @@ function persist() {
 
 function onPointerDown(e: PointerEvent) {
   snapping.value = false
-  dragging = true
+  dragging.value = true
   moved = false
   e.preventDefault()
   document.body.classList.add('fc-dragging')
@@ -92,7 +96,7 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
-  if (!dragging) return
+  if (!dragging.value) return
   const nx = e.clientX - offset.x
   const ny = e.clientY - offset.y
   if (Math.abs(nx - pos.x) + Math.abs(ny - pos.y) > 6) moved = true
@@ -105,7 +109,7 @@ function onPointerMove(e: PointerEvent) {
 }
 
 function onPointerUp(e: PointerEvent) {
-  dragging = false
+  dragging.value = false
   document.body.classList.remove('fc-dragging')
   ;(e.currentTarget as HTMLElement).releasePointerCapture?.(e.pointerId)
   if (!moved) {
@@ -131,7 +135,7 @@ function onPointerUp(e: PointerEvent) {
 }
 
 function onPointerCancel() {
-  dragging = false
+  dragging.value = false
   document.body.classList.remove('fc-dragging')
 }
 
@@ -151,7 +155,14 @@ const ballStyle = computed(() => {
     if (snap.value === 'top') y = -SNAP_HIDE
     if (snap.value === 'bottom') y = vh - BALL + SNAP_HIDE
   }
-  return { left: `${x}px`, top: `${y}px` }
+  const style: Record<string, string> = { left: `${x}px`, top: `${y}px` }
+  // 展开为胶囊时若贴近视口右缘，整体左移避免溢出——走 transform 平滑过渡，
+  // 不改动 left/top（拖拽定位不受影响，hover 离开时原路滑回）
+  if (expanded.value) {
+    const overflow = x + EXPAND_W + EDGE_GAP - vw
+    if (overflow > 0) style.transform = `translateX(${-overflow}px)`
+  }
+  return style
 })
 
 // 面板尺寸与钳位：任意位置展开都完整可见
@@ -350,8 +361,14 @@ interface FloatMsg {
     <Transition name="fc-panel">
       <div v-if="open" class="fc-panel" :style="panelStyle">
         <div class="fc-head">
-          <button class="fc-icon-btn" type="button" :title="drawerOpen ? '关闭会话列表' : '会话列表'" @click="drawerOpen = !drawerOpen">
-            <AppIcon name="menu" :size="15" />
+          <button
+            class="fc-icon-btn"
+            type="button"
+            :title="drawerOpen ? '收起历史记录' : '展开历史记录'"
+            :aria-label="drawerOpen ? '收起历史记录' : '展开历史记录'"
+            @click="drawerOpen = !drawerOpen"
+          >
+            <AppIcon :name="drawerOpen ? 'panel-left-close' : 'panel-left-open'" :size="15" />
           </button>
           <span class="fc-title">快问 AI</span>
           <span class="fc-sub">与「智能问答」实时同步</span>
@@ -361,32 +378,34 @@ interface FloatMsg {
         </div>
 
         <div class="fc-body">
-          <!-- 会话抽屉 -->
-          <aside v-if="drawerOpen" class="fc-drawer">
-            <button class="fc-new" type="button" @click="newSession">
-              <AppIcon name="plus" :size="13" /> 新增对话
-            </button>
-            <div class="fc-sessions">
-              <template v-for="g in engineSessionGroups" :key="g.label">
-                <div class="fc-group-label">{{ g.label }}</div>
-                <div
-                  v-for="s in g.items"
-                  :key="s.id"
-                  class="fc-session"
-                  :class="{ active: s.id === engineActiveId }"
-                  role="button"
-                  tabindex="0"
-                  @click="switchSession(s.id)"
-                  @keydown.enter.prevent="switchSession(s.id)"
-                >
-                  <AppIcon name="chat" :size="13" />
-                  <span class="ellipsis">{{ s.title }}</span>
-                  <button v-if="s.id !== engineActiveId" class="fc-s-del" type="button" :aria-label="'删除对话 ' + s.title" @click.stop="removeSession(s.id)">
-                    <AppIcon name="x" :size="11" />
-                  </button>
-                </div>
-              </template>
-              <div v-if="!engineSessionGroups.length" class="text-caption">没有对话</div>
+          <!-- 会话抽屉：常驻 DOM 以动画宽度展开/收起，不影响会话数据 -->
+          <aside class="fc-drawer" :class="{ closed: !drawerOpen }" :aria-hidden="!drawerOpen">
+            <div class="fc-drawer-in">
+              <button class="fc-new" type="button" @click="newSession">
+                <AppIcon name="plus" :size="13" /> 新增对话
+              </button>
+              <div class="fc-sessions">
+                <template v-for="g in engineSessionGroups" :key="g.label">
+                  <div class="fc-group-label">{{ g.label }}</div>
+                  <div
+                    v-for="s in g.items"
+                    :key="s.id"
+                    class="fc-session"
+                    :class="{ active: s.id === engineActiveId }"
+                    role="button"
+                    tabindex="0"
+                    @click="switchSession(s.id)"
+                    @keydown.enter.prevent="switchSession(s.id)"
+                  >
+                    <AppIcon name="chat" :size="13" />
+                    <span class="ellipsis">{{ s.title }}</span>
+                    <button v-if="s.id !== engineActiveId" class="fc-s-del" type="button" :aria-label="'删除对话 ' + s.title" @click.stop="removeSession(s.id)">
+                      <AppIcon name="x" :size="11" />
+                    </button>
+                  </div>
+                </template>
+                <div v-if="!engineSessionGroups.length" class="text-caption">没有对话</div>
+              </div>
             </div>
           </aside>
 
@@ -470,48 +489,103 @@ interface FloatMsg {
       </div>
     </Transition>
 
-    <button
-      ref="ballRef"
-      class="fc-ball"
-      :class="{ snapped: snap && !open, animating: snapping }"
-      :style="ballStyle"
-      type="button"
-      :aria-label="open ? '收起快问' : '打开快问'"
-      @pointerdown="onPointerDown"
-      @pointermove="onPointerMove"
-      @pointerup="onPointerUp"
-      @pointercancel="onPointerCancel"
-    >
-      <AppIcon :name="open ? 'x' : 'chat'" :size="22" />
-    </button>
+    <!-- 面板打开时隐藏悬浮球：关闭入口统一到面板右上角，不再出现外部重复 X -->
+    <Transition name="fc-ballfade">
+      <button
+        v-if="!open"
+        ref="ballRef"
+        class="fc-ball"
+        :class="{ snapped: !!snap, animating: snapping, expanded }"
+        :style="ballStyle"
+        type="button"
+        aria-label="打开快问"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerCancel"
+        @mouseenter="hovered = true"
+        @mouseleave="hovered = false"
+        @focus="hovered = true"
+        @blur="hovered = false"
+      >
+        <AppIcon name="fc-logo" :size="24" />
+        <span class="fc-ball-label">快问</span>
+      </button>
+    </Transition>
   </div>
 </template>
 
 <style scoped>
+/* 组件级主题变量层：亮色默认，夜间在下方覆盖；全部颜色/尺寸/动画走变量 */
+.float-chat {
+  --fc-ball-size: 56px;
+  --fc-ball-radius: 18px;
+  --fc-expand-w: 104px;
+  --fc-head-h: 50px;
+  --fc-drawer-w: 200px;
+  --fc-line: var(--line, #e5e7eb);
+  --fc-drawer-bg: var(--bg-soft, #f7f7f5);
+  --fc-session-hover: color-mix(in srgb, var(--ink, #1f2937) 7%, transparent);
+  --fc-session-active: color-mix(in srgb, var(--accent) 13%, transparent);
+  --fc-ball-shadow: 0 10px 28px color-mix(in srgb, var(--accent) 30%, transparent), 0 2px 8px rgba(9, 20, 48, 0.18);
+  --fc-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
 .float-chat { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
-.fc-ball { position: fixed; width: 52px; height: 52px; border-radius: 50%; border: none; cursor: grab; color: var(--on-primary); background: var(--accent); box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 35%, transparent); display: flex; align-items: center; justify-content: center; transition: box-shadow 0.15s ease; touch-action: none; pointer-events: auto; user-select: none; }
+
+/* ===== 悬浮球：56px 圆角方形品牌入口，悬停展开「快问」胶囊 ===== */
+.fc-ball {
+  position: fixed; width: var(--fc-ball-size); height: var(--fc-ball-size);
+  border-radius: var(--fc-ball-radius); border: none; cursor: grab;
+  color: var(--on-primary); background: var(--accent);
+  box-shadow: var(--fc-ball-shadow);
+  display: flex; align-items: center; gap: 7px; justify-content: flex-start;
+  padding-left: 15px; box-sizing: border-box;
+  transition: width 0.22s var(--fc-ease), transform 0.22s var(--fc-ease), box-shadow 0.15s ease;
+  touch-action: none; pointer-events: auto; user-select: none; overflow: hidden;
+}
 .fc-ball:active { cursor: grabbing; }
 .fc-ball.snapped { opacity: 0.92; }
-.fc-ball.animating { transition: left 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), top 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), opacity 0.3s ease; }
-.fc-ball:hover { box-shadow: 0 12px 28px color-mix(in srgb, var(--accent) 50%, transparent); }
-.fc-panel { position: fixed; width: 420px; background: var(--surface); border-radius: 16px; border: 1px solid var(--line, #e5e7eb); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
-.fc-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--accent); color: var(--on-primary); }
-.fc-title { font-size: 13.5px; font-weight: 700; color: #fff; }
+.fc-ball.animating { transition: left 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), top 0.45s cubic-bezier(0.34, 1.35, 0.5, 1), width 0.22s var(--fc-ease), transform 0.22s var(--fc-ease), opacity 0.3s ease; }
+.fc-ball:hover { box-shadow: 0 14px 32px color-mix(in srgb, var(--accent) 42%, transparent), 0 3px 10px rgba(9, 20, 48, 0.2); transform: translateY(-2px); }
+.fc-ball.expanded { width: var(--fc-expand-w); }
+/* 展开位移由 ballStyle 内联 transform 控制（优先级高于 hover 的 translateY） */
+.fc-ball-label {
+  white-space: nowrap; font-size: 13.5px; font-weight: 700; color: #fff;
+  opacity: 0; max-width: 0; overflow: hidden;
+  transition: opacity 0.16s ease 0.05s, max-width 0.22s var(--fc-ease);
+}
+.fc-ball.expanded .fc-ball-label { opacity: 1; max-width: 44px; }
+.fc-ballfade-enter-active, .fc-ballfade-leave-active { transition: opacity 0.15s ease, transform 0.15s ease; }
+.fc-ballfade-enter-from, .fc-ballfade-leave-to { opacity: 0; transform: scale(0.85); }
+
+/* ===== 面板 ===== */
+.fc-panel { position: fixed; width: 420px; background: var(--surface); border-radius: 16px; border: 1px solid var(--fc-line); box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
+.fc-head { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-height: var(--fc-head-h); background: var(--accent); color: var(--on-primary); }
+.fc-title { font-size: 13.5px; font-weight: 700; color: #fff; letter-spacing: 0.02em; }
 .fc-sub { flex: 1; font-size: 11px; opacity: 0.85; text-align: right; }
-.fc-icon-btn { background: rgba(255, 255, 255, 0.18); border: none; color: #fff; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-.fc-icon-btn:hover { background: rgba(255, 255, 255, 0.3); }
+.fc-icon-btn { background: rgba(255, 255, 255, 0.18); border: none; color: #fff; width: 26px; height: 26px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background 0.15s ease; }
+.fc-icon-btn:hover { background: rgba(255, 255, 255, 0.32); }
 .fc-body { flex: 1; display: flex; min-height: 0; }
-.fc-drawer { width: 132px; border-right: 1px solid var(--line, #e5e7eb); background: var(--bg-soft, #f7f7f5); display: flex; flex-direction: column; padding: 8px; }
-.fc-new { display: flex; align-items: center; justify-content: center; gap: 5px; border: none; background: var(--accent); color: var(--on-primary); border-radius: 9px; padding: 8px 8px; font-size: 12px; font-weight: 700; cursor: pointer; margin-bottom: 8px; }
+
+/* ===== 历史侧栏：宽度动画展开/收起，内容区随之扩展 ===== */
+.fc-drawer {
+  width: var(--fc-drawer-w); flex-shrink: 0;
+  border-right: 1px solid var(--fc-line); background: var(--fc-drawer-bg);
+  overflow: hidden; opacity: 1;
+  transition: width 0.22s var(--fc-ease), opacity 0.22s var(--fc-ease), border-color 0.22s var(--fc-ease);
+}
+.fc-drawer.closed { width: 0; opacity: 0; border-right-color: transparent; }
+.fc-drawer-in { width: var(--fc-drawer-w); height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 10px; }
+.fc-new { display: flex; align-items: center; justify-content: center; gap: 5px; border: none; background: var(--accent); color: var(--on-primary); border-radius: 9px; padding: 8px 8px; font-size: 12px; font-weight: 700; cursor: pointer; margin-bottom: 8px; transition: opacity 0.15s ease; }
 .fc-new:hover { opacity: 0.9; }
-.fc-new:hover { border-color: var(--ink, #1f2937); }
 .fc-sessions { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
 .fc-group-label { font-size: 10px; color: var(--ink-2, #9ca3af); text-transform: uppercase; margin: 6px 4px 2px; }
-.fc-session { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px; font-size: 12px; color: var(--ink, #1f2937); cursor: pointer; }
-.fc-session:hover { background: #ececea; }
-.fc-session.active { background: #e5e4e0; font-weight: 700; }
+.fc-session { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border-radius: 8px; font-size: 12px; color: var(--ink, #1f2937); cursor: pointer; transition: background 0.15s ease; }
+.fc-session:hover { background: var(--fc-session-hover); }
+.fc-session.active { background: var(--fc-session-active); font-weight: 700; }
 .fc-session span { flex: 1; min-width: 0; }
-.fc-s-del { border: none; background: transparent; color: var(--ink-2, #9ca3af); cursor: pointer; padding: 2px; border-radius: 5px; }
+.fc-s-del { border: none; background: transparent; color: var(--ink-2, #9ca3af); cursor: pointer; padding: 2px; border-radius: 5px; opacity: 0; transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease; }
+.fc-session:hover .fc-s-del, .fc-s-del:focus-visible { opacity: 1; }
 .fc-s-del:hover { color: var(--danger, #dc2626); background: rgba(255, 107, 107, 0.12); }
 .fc-list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--bg-soft, #f7f7f5); }
 .fc-empty { margin: auto; text-align: center; color: var(--ink-2, #6b7280); font-size: 13px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
@@ -545,13 +619,19 @@ interface FloatMsg {
 .fc-tool.listening { animation: fc-pulse 1.4s ease-in-out infinite; }
 .fc-attach-tip { font-size: 11px; color: var(--ink-2, #6b7280); }
 .fc-input-row { display: flex; gap: 8px; }
-.fc-text { flex: 1; resize: none; border: 1px solid var(--line, #d1d5db); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-family: inherit; line-height: 1.5; outline: none; }
-.fc-text:focus { border-color: var(--ink, #1f2937); }
+.fc-text { flex: 1; resize: none; border: 1px solid var(--line, #d1d5db); border-radius: 12px; padding: 9px 12px; font-size: 13px; font-family: inherit; line-height: 1.5; outline: none; background: transparent; color: var(--ink, #1f2937); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+.fc-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+.fc-text:disabled { opacity: 0.55; }
 .fc-send { width: 38px; height: 38px; border-radius: 12px; border: none; background: var(--accent); color: var(--on-primary); cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .fc-send:disabled { opacity: 0.4; cursor: not-allowed; }
 .fc-send.stop { background: var(--danger, #dc2626); }
 .fc-panel-enter-active, .fc-panel-leave-active { transition: opacity 0.18s ease, transform 0.18s ease; }
 .fc-panel-enter-from, .fc-panel-leave-to { opacity: 0; transform: translateY(10px) scale(0.98); }
+
+/* ===== 夜间主题适配：阴影减弱无白晕，层次用边框与背景明度区分 ===== */
+[data-theme='dark'] .fc-ball { --fc-ball-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.4); }
+[data-theme='dark'] .fc-ball:hover { box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55); }
+[data-theme='dark'] .fc-panel { border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55); }
 </style>
 
 <style scoped>
