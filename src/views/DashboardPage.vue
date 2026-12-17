@@ -5,7 +5,7 @@
  * - 每日追问趋势（近 14 天折线）· 上传类型占比（环形）· 高频知识点 TOP10（条形）· 热门追问词云
  * 以上均来自 /stats/summary/ 个人统计的实时聚合，无数据时展示空态提示
  */
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import * as echarts from 'echarts'
 import AppIcon from '@/components/AppIcon.vue'
 import { theme, chartColors, CHART_COLORS } from '@/utils/theme'
@@ -50,20 +50,46 @@ function tooltipStyle() {
   }
 }
 
-// 词云：字号按命中次数 13~28px 缩放；橙色单色系按热度分级（热→冷）
+// 词云：字号按命中次数缩放；橙色单色系按热度分级（热→冷）；词量多时整体字号收缩，
+// 配合渲染后的溢出缩放（fitCloud），词云在固定高度内始终完整呈现
 const CLOUD_TIERS = CHART_COLORS.dark.cloud
 const cloudWords = computed(() => {
   const list = [...(chartsData.value?.cloud ?? [])].sort((a, b) => b.count - a.count)
   const max = Math.max(...list.map((w) => w.count), 1)
+  const sizeFactor = list.length > 28 ? 0.7 : list.length > 16 ? 0.82 : 1
   return list.map((w, i) => {
     const tier = Math.min(3, Math.floor((i / Math.max(list.length, 1)) * 4))
     return {
       t: w.text,
-      s: Math.round(13 + (w.count / max) * 15),
+      s: Math.round((11 + (w.count / max) * 14) * sizeFactor),
       c: chartColors().cloud[tier]!,
     }
   })
 })
+
+// 条形图高度随数据行数自适应：高频知识点卡片底部贴住内容，不再被词云撑高留白
+const barRows = computed(() => chartsData.value?.top_points.length ?? 0)
+const barHeight = computed(() => (barRows.value ? Math.max(120, Math.min(260, barRows.value * 30 + 12)) : 260))
+const cloudHeight = computed(() => barHeight.value)
+
+// 词云溢出自适应：渲染后实测内容高度，超出固定容器则整体等比缩小（下限 0.5）。
+// 双 rAF 二次测量：首帧布局（字体/图表挂载）可能晚于首次测量，最后一帧后再确认一次
+const cloudRef = ref<HTMLDivElement>()
+const cloudScale = ref(1)
+function fitCloud() {
+  const el = cloudRef.value
+  if (!el) return
+  const avail = el.clientHeight
+  const need = el.scrollHeight
+  cloudScale.value = need > avail && need > 0 ? Math.max(0.5, (avail / need) * 0.98) : 1
+}
+function fitCloudSoon() {
+  void nextTick(() => {
+    fitCloud()
+    requestAnimationFrame(() => requestAnimationFrame(fitCloud))
+  })
+}
+vueWatch(cloudWords, fitCloudSoon)
 
 // ---------- ECharts：先建空实例保证布局，真实数据由 applyCharts 灌入 ----------
 const trendRef = ref<HTMLDivElement>()
@@ -124,7 +150,7 @@ function applyCharts(d: DashboardCharts) {
 
   // 条形：高频知识点 TOP10（标签超长截短，完整名看 tooltip）
   bar?.setOption({
-    grid: { top: 8, left: 104, right: 30, bottom: 8 },
+    grid: { top: 8, left: 104, right: 30, bottom: 8, containLabel: false },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, ...tooltipStyle() },
     xAxis: { type: 'value', show: false },
     yAxis: {
@@ -146,6 +172,8 @@ function applyCharts(d: DashboardCharts) {
       },
     ],
   })
+  // 高度随行数变化，setOption 后需要 resize 让画布对齐新容器高度
+  void nextTick(() => bar?.resize())
 }
 
 // 主题切换：图表换色重刷
@@ -156,6 +184,7 @@ vueWatch(theme, () => {
 
 function handleResize() {
   charts.forEach((c) => c.resize())
+  fitCloud()
 }
 
 onMounted(async () => {
@@ -216,7 +245,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="chart-wrap">
           <div ref="trendRef" class="chart trend"></div>
-          <div v-if="trendEmpty" class="chart-empty">{{ isGuest ? '登录后查看你的追问趋势' : '暂无追问数据，去「智能问答」提第一个问题吧' }}</div>
+          <div v-if="trendEmpty" class="chart-empty">
+            <AppIcon name="chart" :size="22" class="empty-ico" />
+            <span>{{ isGuest ? '登录后查看你的追问趋势' : '暂无追问数据，去「智能问答」提第一个问题吧' }}</span>
+          </div>
         </div>
       </div>
 
@@ -229,7 +261,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="chart-wrap">
           <div ref="pieRef" class="chart pie"></div>
-          <div v-if="pieEmpty" class="chart-empty">{{ isGuest ? '登录后查看材料分布' : '暂无材料，先到工作台上传生成一份纪要吧' }}</div>
+          <div v-if="pieEmpty" class="chart-empty">
+            <AppIcon name="upload" :size="22" class="empty-ico" />
+            <span>{{ isGuest ? '登录后查看材料分布' : '暂无材料，先到工作台上传生成一份纪要吧' }}</span>
+          </div>
         </div>
       </div>
 
@@ -241,8 +276,11 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="chart-wrap">
-          <div ref="barRef" class="chart bar"></div>
-          <div v-if="barEmpty" class="chart-empty">{{ isGuest ? '登录后查看高频知识点' : '暂无知识点命中，围绕纪要提问后自动统计' }}</div>
+          <div ref="barRef" class="chart bar" :style="{ height: barHeight + 'px' }"></div>
+          <div v-if="barEmpty" class="chart-empty">
+            <AppIcon name="layers" :size="22" class="empty-ico" />
+            <span>{{ isGuest ? '登录后查看高频知识点' : '暂无知识点命中，围绕纪要提问后自动统计' }}</span>
+          </div>
         </div>
       </div>
 
@@ -254,9 +292,12 @@ onBeforeUnmount(() => {
           </div>
           <AppIcon name="spark" :size="18" class="muted" />
         </div>
-        <div class="chart-wrap cloud-wrap">
-          <div v-if="cloudEmpty" class="chart-empty">{{ isGuest ? '登录后查看热门追问' : '暂无追问记录，词云将随提问自动生成' }}</div>
-          <div v-else class="cloud">
+        <div class="chart-wrap cloud-wrap" :style="{ height: cloudHeight + 'px' }">
+          <div v-if="cloudEmpty" class="chart-empty">
+            <AppIcon name="chat" :size="22" class="empty-ico" />
+            <span>{{ isGuest ? '登录后查看热门追问' : '暂无追问记录，词云将随提问自动生成' }}</span>
+          </div>
+          <div v-else ref="cloudRef" class="cloud" :style="{ transform: `scale(${cloudScale})` }">
             <span
               v-for="w in cloudWords"
               :key="w.t"
@@ -295,17 +336,22 @@ onBeforeUnmount(() => {
 .chart { width: 100%; }
 .chart.trend { height: 260px; }
 .chart.pie { height: 260px; }
-.chart.bar { height: 260px; }
-/* 无数据空态：盖在图表区上层的居中提示 */
+/* 条形图高度绑定数据行数（barHeight）：卡片底部贴住内容，不再被同行的词云撑高留白 */
+.chart.bar { min-height: 120px; }
+/* 无数据空态：盖在图表区上层的图标 + 居中提示 */
 .chart-empty {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  position: absolute; inset: 0; display: flex; flex-direction: column; gap: 8px;
+  align-items: center; justify-content: center;
   padding: 0 16px; text-align: center; line-height: 1.6;
   font-size: 13px; color: var(--stone);
 }
-.cloud-wrap { flex: 1; display: flex; }
+.chart-empty .empty-ico { opacity: 0.75; }
+.cloud-wrap { display: flex; }
+/* 词云固定高度（与同行条形图等高）：内容超高时整体等比缩小（fitCloud），不再撑高行高 */
 .cloud {
-  flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-  gap: 8px 18px; padding: 18px 6px; line-height: 1.4; min-height: 230px;
+  flex: 1; display: flex; flex-wrap: wrap; align-items: center; align-content: center; justify-content: center;
+  gap: 8px 18px; padding: 14px 10px; line-height: 1.4; height: 100%;
+  overflow: hidden; transform-origin: center center; transition: transform 0.25s ease;
 }
 .cloud-word { transition: opacity 0.15s ease; cursor: default; }
 .cloud-word:hover { opacity: 0.65; }
