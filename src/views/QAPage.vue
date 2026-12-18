@@ -11,7 +11,7 @@ import { ElMessage } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
 import SparkMark from '@/components/SparkMark.vue'
 import { classNotes, ensureNotesLoaded } from '@/store/study'
-import { currentUser, isGuest } from '@/store/auth'
+import { currentUser, isGuest, membershipModalOpen } from '@/store/auth'
 import * as engine from '@/store/qaChat'
 import type { AiStage } from '@/store/qaChat'
 import { downloadGeneratedFile, qaApi } from '@/api'
@@ -761,7 +761,7 @@ void demo
     </div>
 
     <!-- 安全提醒弹窗：违规拦截 / 政治引导 / 健康禁忌 -->
-    <SafetyModal :notice="safetyNotice" @close="safetyNotice = null" />
+    <SafetyModal :notice="safetyNotice" @close="safetyNotice = null" @upgrade="membershipModalOpen = true; safetyNotice = null" />
   </div>
 </template>
 

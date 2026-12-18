@@ -70,6 +70,11 @@ export const authApi = {
     request<ApiUser>('/auth/me/email/', { method: 'POST', data: { email, code } }),
   logout: (refresh: string) => request<void>('/auth/logout/', { method: 'POST', data: { refresh } }),
   me: () => request<ApiUser>('/auth/me/'),
+  /** 会员中心：档位 + 当月配额使用情况 */
+  membership: () => request<MembershipStatus>('/auth/membership/'),
+  /** 虚拟购买会员（演示环境不接真实支付）：month / quarter / year，返回更新后的用户 */
+  purchaseMembership: (plan: 'month' | 'quarter' | 'year') =>
+    request<{ user: ApiUser } & MembershipStatus>('/auth/membership/', { method: 'POST', data: { plan } }),
   updateMe: (patch: Record<string, string>) =>
     request<ApiUser>('/auth/me/', { method: 'PATCH', data: patch }),
   updateAvatar: (file: File) => {

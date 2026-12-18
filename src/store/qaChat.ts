@@ -107,7 +107,7 @@ export function stageText(stage: AiStage, refineRound: number) {
     ? `${STAGE_TEXT[stage]}（第 ${refineRound} 轮）`
     : STAGE_TEXT[stage]
 }
-export interface SafetyNoticeState { kind: 'blocked' | 'political' | 'health_block'; text: string }
+export interface SafetyNoticeState { kind: 'blocked' | 'political' | 'health_block' | 'quota'; text: string }
 export const safetyNotice = ref<SafetyNoticeState | null>(null)
 export const healthTip = ref('')
 export const personalized = ref<string[] | null>(null)
@@ -710,7 +710,7 @@ function startStream(t: AskTask) {
       if (buf.error) {
         msg.content = `回答生成失败：${buf.error}`
       } else {
-        if (buf.blocked) safetyNotice.value = { kind: 'blocked', text: buf.text }
+        if (buf.blocked) safetyNotice.value = { kind: buf.blocked === 'quota' ? 'quota' : 'blocked', text: buf.text }
         const r = buf.record
         if (r) {
           msg.citations = toCitations(r.references, r.note_title)

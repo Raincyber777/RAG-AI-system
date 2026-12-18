@@ -31,6 +31,8 @@ export const isGuest = ref(false)
 
 /** 登录 / 注册弹窗状态（全局共用，任意页面可打开） */
 export const authModalOpen = ref(false)
+/** 会员中心弹窗（虚拟付费演示）：配额超额引导与个人设置入口共用 */
+export const membershipModalOpen = ref(false)
 export const authModalMode = ref<AuthMode>('login')
 
 /** 当前登录用户（后端返回的资料；游客态为 null） */

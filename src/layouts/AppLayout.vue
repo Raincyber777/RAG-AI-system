@@ -10,9 +10,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import HexDecor from '@/components/HexDecor.vue'
 import AnnouncementModal from '@/components/AnnouncementModal.vue'
 import AuthModal from '@/components/AuthModal.vue'
+import MembershipModal from '@/components/MembershipModal.vue'
 import GuestHintModal from '@/components/GuestHintModal.vue'
 import { userProfile } from '@/store/study'
-import { isGuest, role, logout as authLogout, showGuestHint, buildAdminSsoUrl } from '@/store/auth'
+import { isGuest, role, logout as authLogout, showGuestHint, buildAdminSsoUrl, membershipModalOpen } from '@/store/auth'
 import { refreshUnread, unreadCount } from '@/store/notice'
 import LogoMark from '@/components/LogoMark.vue'
 import FloatingChat from '@/components/FloatingChat.vue'
@@ -252,6 +253,9 @@ function guestDrop(e: DragEvent) {
 
     <!-- 登录 / 注册弹窗（提示弹窗选择后打开，登录后原地恢复完整权限） -->
     <AuthModal />
+
+    <!-- 会员中心弹窗（虚拟付费演示）：配额超额引导与个人设置入口共用 -->
+    <MembershipModal :open="membershipModalOpen" @close="membershipModalOpen = false" />
 
     <!-- 悬浮球快问：非问答页提供随时唤起的轻量对话（跨纪要自由对话链路） -->
     <FloatingChat v-if="!isGuest" />
