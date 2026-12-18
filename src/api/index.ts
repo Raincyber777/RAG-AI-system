@@ -18,6 +18,20 @@ export interface ApiUser {
   notes_count: number
   questions_count: number
   created_at: string
+  vip_active?: boolean
+  vip_expire_at?: string | null
+}
+
+/** 会员中心：档位 + 当月配额（limit=0 表示不受限） */
+export interface MembershipStatus {
+  plan: 'free' | 'vip' | 'admin'
+  vip_active: boolean
+  is_admin: boolean
+  vip_expire_at: string | null
+  qa_used: number
+  qa_limit: number
+  notes_used: number
+  notes_limit: number
 }
 
 export interface AuthPayload {
