@@ -67,6 +67,7 @@ watch(
   margin-bottom: 14px;
 }
 .faq-view-q { font-size: 17.5px; font-weight: 700; color: var(--ink-deep); line-height: 1.5; margin-bottom: 12px; }
+[data-theme='dark'] .faq-view-q { color: var(--text-primary); }
 .faq-view-a { font-size: 14px; color: var(--slate); line-height: 1.85; }
 .faq-view-foot { display: flex; justify-content: flex-end; margin-top: 20px; }
 .btn-sm { padding: 8px 18px; font-size: 13.5px; }

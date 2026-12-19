@@ -140,6 +140,8 @@ export const userProfile = reactive({
   phone: '',
   avatar: '', // 头像图片地址（上传预览为 objectURL，登录后为后端媒体地址）
   color: '#315efb',
+  vip: false, // 有效会员（后端 vip_active）：侧边栏与个人设置用户名旁展示皇冠标识
+  vipExpire: '', // 会员到期日（YYYY-MM-DD，非会员为空）：个人设置资料区展示
 })
 
 // 登录资料变化（登录 / SSO 接入 / 资料修改）即时同步到共享资料
@@ -151,6 +153,8 @@ watch(
     userProfile.email = u.email
     userProfile.phone = u.phone
     userProfile.avatar = u.avatar ? mediaUrl(u.avatar) : ''
+    userProfile.vip = !!u.vip_active
+    userProfile.vipExpire = u.vip_expire_at || ''
   },
   { immediate: true },
 )

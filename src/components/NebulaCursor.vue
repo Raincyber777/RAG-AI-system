@@ -1,7 +1,10 @@
 <script setup lang="ts">
 /**
  * 全局自定义光标（App.vue 单例挂载，不随路由销毁）
- * Teleport 到 body 直接子级；28px 橙色 SVG 箭头 + 三态（is-active / is-pressed / is-text）
+ * Teleport 到 body 直接子级；28px 橙色 SVG 箭头 + 多态（is-active / is-pressed / is-text / is-blocked）
+ * 原生滚动条反推跟随：Chromium 拖动原生滚动条期间吞掉 pointermove 事件，此时由 scroll 事件
+ * 反推指针位置（拖动中指针钉在滑块的抓握点上，scroll 照常派发），自定义光标全程跟随；
+ * Firefox 拖动期间仍派发 move，收到 move 即自动回退真实事件跟踪
  * 移动端（hover:none / pointer:coarse）不渲染，降级系统光标
  */
 import { ref, onMounted, onBeforeUnmount } from 'vue'
@@ -14,6 +17,18 @@ let y = 0
 let tx = 0
 let ty = 0
 let raf = 0
+let nativeDrag = false // 正在拖动原生滚动条：Chromium 吞掉 move 事件，改由滚动位移反推光标坐标
+/** 拖动上下文：按下时缓存的滚动容器轨道几何。拖动中指针始终钉在滑块的抓握点上，
+ * 由 scrollTop 反算滑块位置 + 抓握偏移即可还原指针坐标（scroll 事件在拖动期间照常派发） */
+let dragCtx: {
+  el: HTMLElement
+  grabX: number
+  grabY: number
+  trackLeft: number
+  trackTop: number
+  trackLenX: number
+  trackLenY: number
+} | null = null
 
 function onMove(e: PointerEvent) {
   // 移出视口（系统 UI 上）时隐藏光标且不更新位置
@@ -22,14 +37,104 @@ function onMove(e: PointerEvent) {
     return
   }
   el.value?.classList.remove('is-hidden')
+  // Firefox 拖滚动条期间仍派发 move：收到 move 即无需反推，交回真实事件跟踪（Chromium 拖动中收不到，松开后恢复）
+  if (nativeDrag) {
+    nativeDrag = false
+    dragCtx = null
+  }
   tx = e.clientX
   ty = e.clientY
 }
-function onDown() {
+/** 命中测试：指针是否位于目标的原生滚动条区域（竖向右缘 / 横向下缘；html/body/document 视为窗口滚动条） */
+function isOnScrollbar(e: PointerEvent | MouseEvent): boolean {
+  const t: EventTarget | null = e.target
+  if (t === document || t === document.documentElement || t === document.body) {
+    const w = window.innerWidth - document.documentElement.clientWidth
+    const h = window.innerHeight - document.documentElement.clientHeight
+    return e.clientX >= window.innerWidth - w - 1 || e.clientY >= window.innerHeight - h - 1
+  }
+  if (!(t instanceof HTMLElement)) return false
+  const sw = t.offsetWidth - t.clientWidth
+  const sh = t.offsetHeight - t.clientHeight
+  if (sw <= 0 && sh <= 0) return false
+  const rect = t.getBoundingClientRect()
+  if (sw > 0 && t.scrollHeight > t.clientHeight && e.clientX >= rect.right - sw) return true
+  if (sh > 0 && t.scrollWidth > t.clientWidth && e.clientY >= rect.bottom - sh) return true
+  return false
+}
+/** 原生滚动条按下：缓存轨道几何与抓握偏移，进入反推跟随模式 */
+function beginScrollbarDrag(e: PointerEvent | MouseEvent) {
+  const t = e.target
+  // 窗口滚动条统一按 documentElement 计算（其 rect 随滚动变化，改用视口作轨道）
+  const el: HTMLElement =
+    t === document || t === document.body || t === document.documentElement
+      ? document.documentElement
+      : (t as HTMLElement)
+  const isWindow = el === document.documentElement
+  const vert = el.scrollHeight > el.clientHeight
+  const horz = el.scrollWidth > el.clientWidth
+  if (!vert && !horz) return
+  const rect = isWindow ? null : el.getBoundingClientRect()
+  const style = getComputedStyle(el)
+  const bt = parseFloat(style.borderTopWidth) || 0
+  const bb = parseFloat(style.borderBottomWidth) || 0
+  const bl = parseFloat(style.borderLeftWidth) || 0
+  const br = parseFloat(style.borderRightWidth) || 0
+  // 另一方向滚动条占用的厚度（存在时本方向轨道需扣除）
+  const hsbH = horz && !isWindow ? Math.max(0, el.offsetHeight - el.clientHeight - bt - bb) : 0
+  const vsbW = vert && !isWindow ? Math.max(0, el.offsetWidth - el.clientWidth - bl - br) : 0
+  const trackTop = rect ? rect.top + bt : 0
+  const trackLenY = (rect ? rect.height - bt - bb : window.innerHeight) - hsbH
+  const trackLeft = rect ? rect.left + bl : 0
+  const trackLenX = (rect ? rect.width - bl - br : window.innerWidth) - vsbW
+  const denY = Math.max(1, el.scrollHeight - el.clientHeight)
+  const denX = Math.max(1, el.scrollWidth - el.clientWidth)
+  const fY = vert ? Math.min(1, el.scrollTop / denY) : 0
+  const fX = horz ? Math.min(1, el.scrollLeft / denX) : 0
+  const thumbLenY = vert ? trackLenY * (el.clientHeight / Math.max(1, el.scrollHeight)) : 0
+  const thumbLenX = horz ? trackLenX * (el.clientWidth / Math.max(1, el.scrollWidth)) : 0
+  nativeDrag = true
+  dragCtx = {
+    el,
+    trackTop,
+    trackLeft,
+    trackLenY,
+    trackLenX,
+    grabY: vert ? e.clientY - (trackTop + fY * (trackLenY - thumbLenY)) : 0,
+    grabX: horz ? e.clientX - (trackLeft + fX * (trackLenX - thumbLenX)) : 0,
+  }
+  // 按下瞬间位置精确已知，直接作为插值目标（松开后由 move 事件接管）
+  tx = e.clientX
+  ty = e.clientY
+}
+/** 拖动原生滚动条期间：由滚动位移反推指针位置（指针 = 滑块当前位置 + 按下时的抓握偏移） */
+function onScroll(e: Event) {
+  if (!nativeDrag || !dragCtx) return
+  const target = e.target
+  if (target !== dragCtx.el && target !== document) return // 仅响应被拖容器自身的滚动
+  const el = dragCtx.el
+  const denY = Math.max(1, el.scrollHeight - el.clientHeight)
+  const denX = Math.max(1, el.scrollWidth - el.clientWidth)
+  if (el.scrollHeight > el.clientHeight) {
+    const fY = Math.min(1, Math.max(0, el.scrollTop / denY))
+    const thumbLenY = dragCtx.trackLenY * (el.clientHeight / Math.max(1, el.scrollHeight))
+    ty = dragCtx.trackTop + fY * (dragCtx.trackLenY - thumbLenY) + dragCtx.grabY
+  }
+  if (el.scrollWidth > el.clientWidth) {
+    const fX = Math.min(1, Math.max(0, el.scrollLeft / denX))
+    const thumbLenX = dragCtx.trackLenX * (el.clientWidth / Math.max(1, el.scrollWidth))
+    tx = dragCtx.trackLeft + fX * (dragCtx.trackLenX - thumbLenX) + dragCtx.grabX
+  }
+}
+function onDown(e: PointerEvent | MouseEvent) {
   cursorState.pressed = true
+  // 原生滚动条按下：进入反推跟随（Chromium 拖动期间吞掉 move 事件，事件跟踪失效）
+  if (isOnScrollbar(e)) beginScrollbarDrag(e)
 }
 function onUp() {
   cursorState.pressed = false
+  nativeDrag = false
+  dragCtx = null
 }
 function onOver(e: PointerEvent) {
   const t = e.target as Element | null
@@ -68,8 +173,13 @@ onMounted(() => {
   x = tx = window.innerWidth / 2
   y = ty = window.innerHeight / 2
   window.addEventListener('pointermove', onMove, { passive: true })
+  // 滚动条按下兼听 mousedown（部分浏览器滚动条交互只走鼠标事件管道，不一定派发 pointer 事件）
   window.addEventListener('pointerdown', onDown)
+  window.addEventListener('mousedown', onDown)
   window.addEventListener('pointerup', onUp)
+  window.addEventListener('mouseup', onUp)
+  // 拖动原生滚动条期间：捕获所有容器的 scroll 事件用于反推指针位置（scroll 不冒泡但捕获可达）
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true })
   window.addEventListener('pointerover', onOver, { passive: true })
   window.addEventListener('blur', onHide)
   window.addEventListener('focus', onShow)
@@ -83,7 +193,10 @@ onBeforeUnmount(() => {
   cancelAnimationFrame(raf)
   window.removeEventListener('pointermove', onMove)
   window.removeEventListener('pointerdown', onDown)
+  window.removeEventListener('mousedown', onDown)
   window.removeEventListener('pointerup', onUp)
+  window.removeEventListener('mouseup', onUp)
+  window.removeEventListener('scroll', onScroll, { capture: true })
   window.removeEventListener('pointerover', onOver)
   window.removeEventListener('blur', onHide)
   window.removeEventListener('focus', onShow)

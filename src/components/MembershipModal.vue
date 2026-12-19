@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * 会员中心弹窗（虚拟付费演示）：不接真实支付——选择套餐后走 1.5s 模拟支付，
- * 后端直接开通/续期会员。管理员账号全功能开放，不显示购买流程。
- * 打开入口：配额超额引导（SafetyModal quota 态）与个人设置的会员中心卡片。
+ * 会员中心弹窗：选择套餐（默认年卡）→ 扫码支付区（虚拟二维码，演示不接真实支付）→
+ * 点「我已完成支付」调后端开通/续期（已是会员再购买按续费处理，到期日在现有基础上顺延）→ 成功弹层带关闭按钮。
+ * 管理员账号全功能开放，不显示购买流程。打开入口：配额超额引导（SafetyModal quota 态）与侧边栏「会员中心」。
  */
 import { computed, ref, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
@@ -58,21 +58,80 @@ function pick(key: string) {
   if (!paying.value) selected.value = key
 }
 
-async function pay() {
+const currentPlan = computed(() => PLANS.find((p) => p.key === selected.value) ?? PLANS[2])
+
+/** 已是会员时的续费提示：新到期日 = max(现有到期, 今天) + 套餐天数（与后端顺延口径一致） */
+function fmtDate(d: Date) {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+const renewDate = computed(() => {
+  const m = status.value
+  if (!m?.vip_active) return ''
+  let base = new Date()
+  if (m.vip_expire_at) {
+    // 'YYYY-MM-DD' 手动按段解析（避免 Date 构造的时区偏移），解析失败则按今天起算
+    const parts = m.vip_expire_at.split('-')
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+    if (!isNaN(d.getTime()) && d.getTime() > Date.now()) base = d
+  }
+  const end = new Date(base)
+  end.setDate(end.getDate() + currentPlan.value.days)
+  return fmtDate(end)
+})
+
+/** 虚拟二维码（演示，不可真实扫码）：内容固定不变。按标准 QR 结构绘制——
+ * 三个 7×7 定位角 + 白色分隔圈 + 第 6 行/列黑白交替 timing 线 + 右下 5×5 对齐块 + 暗模块。
+ * 结构模块（方块深色）与数据模块（圆点渐变，2×2 块状偏置的伪随机分布）分开返回，收款码美化风格 */
+const QR_SIZE = 21
+const { struct: qrStructCells, data: qrDataCells } = (() => {
+  const N = QR_SIZE
+  const struct: Array<{ x: number; y: number }> = []
+  const data: Array<{ x: number; y: number }> = []
+  // 7×7 定位角：外圈与中心 3×3 实、次圈空
+  const finder = (dx: number, dy: number) => Math.max(Math.abs(dx - 3), Math.abs(dy - 3)) !== 2
+  // 5×5 对齐块：外圈与中心 3×3 实、次圈空（dx/dy 为相对中心 -2..2）
+  const align = (dx: number, dy: number) => Math.max(Math.abs(dx), Math.abs(dy)) !== 1
+  // 定位角 8×8 区域（含周围一圈强制留白即分隔符）
+  const inFinder8 = (x: number, y: number) =>
+    (x < 8 && y < 8) || (x >= N - 8 && y < 8) || (x < 8 && y >= N - 8)
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      let on: boolean
+      let structural = false
+      if (x < 7 && y < 7) { on = finder(x, y); structural = true }
+      else if (x >= N - 7 && y < 7) { on = finder(x - (N - 7), y); structural = true }
+      else if (x < 7 && y >= N - 7) { on = finder(x, y - (N - 7)); structural = true }
+      else if (inFinder8(x, y)) { on = false; structural = true }
+      else if ((x === 6 && y >= 8 && y <= N - 9) || (y === 6 && x >= 8 && x <= N - 9)) { on = (x + y) % 2 === 0; structural = true }
+      else if (x >= N - 9 && x <= N - 5 && y >= N - 9 && y <= N - 5) { on = align(x - (N - 7), y - (N - 7)); structural = true }
+      else if (x === N - 8 && y === 8) { on = true; structural = true } // 暗模块（版本 1 固定位置）
+      else {
+        // 2×2 块状偏置 + 坐标哈希：让数据点成对成块，接近真实编码观感
+        const h = Math.imul(x * 374761393 + y * 668265263 + 2654435761, 1274126177)
+        const hb = Math.imul((x >> 1) * 374761393 + (y >> 1) * 668265263 + 1876543211, 1274126177)
+        const bias = ((hb >>> 20) & 1023) / 1024 < 0.5 ? 0.66 : 0.34
+        on = ((h >>> 20) & 1023) / 1024 < bias
+      }
+      if (on) (structural ? struct : data).push({ x, y })
+    }
+  }
+  return { struct, data }
+})()
+
+/** 「我已完成支付」：模拟支付回调，直接调后端开通/续期接口 */
+async function confirmPay() {
   if (paying.value) return
   paying.value = true
   error.value = ''
   try {
-    // 模拟支付等待（虚拟付费：不接真实支付渠道）
-    await new Promise((r) => setTimeout(r, 1500))
     const res = await authApi.purchaseMembership(selected.value as 'month' | 'quarter' | 'year')
     const u: ApiUser | undefined = res.user
     if (u) updateCurrentUser(u)
     status.value = { plan: res.plan, vip_active: res.vip_active, is_admin: res.is_admin, vip_expire_at: res.vip_expire_at, qa_used: res.qa_used, qa_limit: res.qa_limit, notes_used: res.notes_used, notes_limit: res.notes_limit }
     done.value = true
-    setTimeout(() => emit('close'), 1400)
   } catch (e) {
-    error.value = e instanceof Error ? e.message : '开通失败，请稍后再试'
+    error.value = e instanceof Error ? e.message : '支付确认失败，请稍后再试'
   } finally {
     paying.value = false
   }
@@ -89,7 +148,7 @@ async function pay() {
           </button>
 
           <div class="mem-head">
-            <div class="mem-crown"><AppIcon name="star" :size="18" /></div>
+            <div class="mem-crown"><AppIcon name="crown" :size="20" /></div>
             <div>
               <div class="mem-title">会员中心</div>
               <div class="mem-sub">解锁智学纪要全部进阶能力</div>
@@ -130,16 +189,49 @@ async function pay() {
 
             <p v-if="error" class="mem-err">{{ error }}</p>
 
-            <button class="mem-pay" type="button" :disabled="paying" @click="pay">
-              <span v-if="paying" class="mem-spinner"></span>
-              <AppIcon v-else name="spark" :size="16" />
-              {{ paying ? '支付中…' : status?.vip_active ? '续费会员' : '立即开通' }}
-            </button>
-            <p class="mem-note">演示环境虚拟支付，不产生真实扣费</p>
+            <!-- 扫码支付区：手机扫码支付完成后，点右侧按钮同步开通状态 -->
+            <div class="mem-payrow">
+              <div class="mem-payinfo">
+                <div class="mem-pay-label">{{ status?.vip_active ? '扫码续费' : '扫码支付' }}</div>
+                <div class="mem-pay-plan">{{ currentPlan.name }} · {{ currentPlan.days }} 天</div>
+                <div class="mem-pay-price">¥{{ currentPlan.price }}</div>
+                <p v-if="renewDate" class="mem-pay-renew">已是会员：再次购买按续费处理，到期日顺延至 {{ renewDate }}</p>
+                <p class="mem-pay-tip">请使用微信或支付宝「扫一扫」，支付完成后点击右侧按钮同步开通状态。</p>
+              </div>
+              <div class="mem-qrwrap">
+                <div class="mem-qr">
+                  <i class="qr-corner tl" aria-hidden="true"></i>
+                  <i class="qr-corner tr" aria-hidden="true"></i>
+                  <i class="qr-corner bl" aria-hidden="true"></i>
+                  <i class="qr-corner br" aria-hidden="true"></i>
+                  <svg viewBox="0 0 21 21" width="128" height="128" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="mem-qr-grad" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" stop-color="#2b5cf0" />
+                        <stop offset="1" stop-color="#5b8cff" />
+                      </linearGradient>
+                    </defs>
+                    <rect width="21" height="21" fill="#fff" />
+                    <!-- 结构模块（定位角 / timing / 对齐块 / 暗模块）：深色方块 -->
+                    <rect v-for="(c, i) in qrStructCells" :key="i" :x="c.x" :y="c.y" width="1" height="1" fill="#0d1b3e" />
+                    <!-- 数据模块：圆点，蓝色渐变（收款码美化风格） -->
+                    <circle v-for="(c, i) in qrDataCells" :key="'d' + i" :cx="c.x + 0.5" :cy="c.y + 0.5" r="0.45" fill="url(#mem-qr-grad)" />
+                  </svg>
+                  <span class="qr-scanline" aria-hidden="true"></span>
+                </div>
+                <button class="mem-confirm" type="button" :disabled="paying" @click="confirmPay">
+                  <span v-if="paying" class="mem-spinner"></span>
+                  {{ paying ? '正在确认…' : '我已完成支付' }}
+                </button>
+              </div>
+            </div>
 
+            <!-- 支付成功弹层：带关闭按钮，不自动消失 -->
             <div v-if="done" class="mem-done">
-              <AppIcon name="check" :size="22" />
-              <span>开通成功{{ expireText ? `，有效期至 ${expireText}` : '' }}</span>
+              <span class="mem-done-ico"><AppIcon name="check" :size="26" /></span>
+              <div class="mem-done-title">支付成功</div>
+              <p class="mem-done-sub">会员已开通{{ expireText ? `，有效期至 ${expireText}` : '' }}</p>
+              <button class="mem-done-btn" type="button" @click="emit('close')">完成</button>
             </div>
           </template>
         </div>
@@ -155,8 +247,8 @@ async function pay() {
   display: flex; padding: 24px; overflow-y: auto;
 }
 .mem-card {
-  width: 460px; max-width: 100%; margin: auto; position: relative;
-  background: var(--canvas); border-radius: 20px; padding: 22px 24px 18px;
+  width: 560px; max-width: 100%; margin: auto; position: relative;
+  background: var(--canvas); border-radius: 20px; padding: 24px 28px 22px;
   border: 1px solid var(--hairline); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   display: flex; flex-direction: column;
 }
@@ -169,17 +261,17 @@ async function pay() {
 
 .mem-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .mem-crown {
-  width: 42px; height: 42px; border-radius: 12px; flex-shrink: 0;
-  background: linear-gradient(135deg, #f5c451, #e89b2c); color: #fff;
+  width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+  background: var(--accent-soft); color: var(--primary);
   display: flex; align-items: center; justify-content: center;
 }
 .mem-title { font-size: 18px; font-weight: 800; color: var(--ink); }
 .mem-sub { font-size: 12px; color: var(--stone); margin-top: 2px; }
 .mem-tag {
-  margin-left: auto; font-size: 12px; font-weight: 700; color: #b47b0e;
-  background: rgba(245, 196, 81, 0.18); border-radius: 999px; padding: 4px 10px;
+  margin-left: auto; font-size: 12px; font-weight: 700;
+  color: var(--primary); background: var(--accent-soft);
+  border-radius: 999px; padding: 4px 10px;
 }
-[data-theme='dark'] .mem-tag { color: #f0c75e; background: rgba(240, 199, 94, 0.14); }
 
 .mem-benefits { list-style: none; margin: 0 0 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 9px;
   background: var(--surface-soft); border-radius: 12px; }
@@ -202,34 +294,83 @@ async function pay() {
 .mem-plan-tag {
   position: absolute; top: -9px; right: 8px;
   font-size: 10px; font-weight: 700; color: #fff;
-  background: linear-gradient(135deg, #f5c451, #e89b2c); border-radius: 999px; padding: 2px 8px;
+  background: var(--primary); border-radius: 999px; padding: 2px 8px;
 }
 
 .mem-err { font-size: 12.5px; color: var(--danger, #d92d20); margin: 0 0 10px; }
-.mem-pay {
-  width: 100%; border: none; cursor: pointer; border-radius: 12px; padding: 13px;
-  font-size: 14.5px; font-weight: 700; color: #fff;
-  background: linear-gradient(135deg, #f5c451, #e89b2c);
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  transition: filter 0.15s ease, transform 0.15s ease;
+/* 扫码支付区：左说明+金额，右二维码+确认按钮 */
+.mem-payrow {
+  display: flex; align-items: center; gap: 22px;
+  padding: 16px 18px; margin-top: 2px;
+  background: var(--surface-soft); border-radius: 14px;
 }
-.mem-pay:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
-.mem-pay:disabled { opacity: 0.75; cursor: wait; }
+.mem-payinfo { flex: 1; min-width: 0; }
+.mem-pay-label { font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.mem-pay-plan { font-size: 12.5px; color: var(--stone); margin-top: 2px; }
+.mem-pay-price { font-size: 30px; font-weight: 800; color: var(--accent); margin-top: 8px; letter-spacing: -0.02em; }
+.mem-pay-tip { font-size: 12px; color: var(--stone); line-height: 1.7; margin: 8px 0 0; }
+.mem-pay-renew { font-size: 12px; font-weight: 600; color: var(--primary); margin: 6px 0 0; }
+.mem-qrwrap { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.mem-qr { position: relative; overflow: hidden; background: #fff; border-radius: 10px; padding: 7px; border: 1px solid var(--hairline); }
+/* 扫码取景框四角 + 上下扫动的扫描线（装饰特效，reduced-motion 下关闭） */
+.qr-corner { position: absolute; width: 16px; height: 16px; border: 0 solid var(--primary); pointer-events: none; }
+.qr-corner.tl { top: 3px; left: 3px; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 7px; }
+.qr-corner.tr { top: 3px; right: 3px; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 7px; }
+.qr-corner.bl { bottom: 3px; left: 3px; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 7px; }
+.qr-corner.br { bottom: 3px; right: 3px; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 7px; }
+.qr-scanline {
+  position: absolute; left: 6px; right: 6px; top: 6px; height: 2px; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent) 45%, var(--accent) 55%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: qr-scan 2.8s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes qr-scan {
+  0%, 100% { top: 6px; opacity: 0.35; }
+  50% { top: calc(100% - 12px); opacity: 0.95; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .qr-scanline { display: none; }
+}
+.mem-confirm {
+  width: 142px; border: none; cursor: pointer; border-radius: 11px; padding: 10px 12px;
+  font-size: 13px; font-weight: 700; font-family: inherit; color: #fff; background: var(--primary);
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  transition: filter 0.15s ease;
+}
+.mem-confirm:hover:not(:disabled) { filter: brightness(1.08); }
+.mem-confirm:disabled { opacity: 0.75; cursor: wait; }
 .mem-spinner {
   width: 15px; height: 15px; border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.45); border-top-color: #fff;
   animation: mem-spin 0.8s linear infinite;
 }
 @keyframes mem-spin { to { transform: rotate(360deg); } }
-.mem-note { font-size: 11px; color: var(--stone); text-align: center; margin: 9px 0 0; }
 
 .mem-done {
-  position: absolute; inset: 0; border-radius: 20px; z-index: 5;
-  background: var(--canvas);
+  position: absolute; inset: 0; z-index: 5;
+  background: var(--canvas); border-radius: 20px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
-  font-size: 14px; font-weight: 700; color: var(--ink);
 }
-.mem-done svg { color: #22b573; }
+.mem-done-ico {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: rgba(34, 181, 115, 0.12); color: #22b573;
+  display: flex; align-items: center; justify-content: center;
+}
+.mem-done-title { font-size: 17px; font-weight: 800; color: var(--ink); }
+.mem-done-sub { font-size: 13px; color: var(--stone); margin: 0; }
+.mem-done-btn {
+  margin-top: 8px; border: none; cursor: pointer; border-radius: 12px; padding: 11px 38px;
+  font-size: 14px; font-weight: 700; font-family: inherit; color: #fff; background: var(--primary);
+  transition: filter 0.15s ease;
+}
+.mem-done-btn:hover { filter: brightness(1.08); }
+
+@media (max-width: 560px) {
+  .mem-payrow { flex-direction: column; align-items: stretch; }
+  .mem-qrwrap { width: 100%; }
+  .mem-confirm { width: 100%; }
+}
 
 .mem-fade-enter-active, .mem-fade-leave-active { transition: opacity 0.18s ease; }
 .mem-fade-enter-active .mem-card, .mem-fade-leave-active .mem-card { transition: transform 0.18s ease; }

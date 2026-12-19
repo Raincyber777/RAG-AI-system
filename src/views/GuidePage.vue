@@ -16,11 +16,12 @@ const steps = [
 
 const boards = [
   { icon: 'spark', tint: 'tint-lavender', name: '课堂纪要工作台', desc: '核心板块。多模态上传 + Agent 工作流可视化 + 结构化纪要流式生成：支持文件夹 / zip 打包批量上传、多份材料批量排队并逐份设置主题与课程，中途停止即取消排队任务，刷新浏览器不丢上传队列，完成后一键导出 Markdown。' },
-  { icon: 'chat', tint: 'tint-lavender', name: '智能问答', desc: '知识库优先的多轮问答：先检索课堂纪要作答，覆盖不足时自动补充经审核的外部网络知识并标注「补充自外部知识」。回答下方展示引用来源卡片（录音时间点 / 纪要片段 / 外部网页链接），可点赞 / 重新生成，支持语音提问与附件上传；每份纪要的提问自动归档为课内专属会话，新对话还会随机推荐不同方向的提问建议。' },
+  { icon: 'chat', tint: 'tint-lavender', name: '智能问答', desc: '知识库优先的多轮问答：先检索课堂纪要作答，覆盖不足时自动补充经审核的外部网络知识并标注「补充自外部知识」。回答下方展示引用来源卡片（录音时间点 / 纪要片段 / 外部网页链接），可复制 / 重新生成，支持语音提问与附件上传；每份纪要的提问自动归档为课内专属会话，自由对话还会自动关联其他纪要的相关内容，新对话会随机推荐不同方向的提问建议。' },
   { icon: 'book', tint: 'tint-lavender', name: '我的纪要', desc: '所有课堂纪要的卡片视图：查看回放原文、继续追问、导出 Markdown、删除。工作台新生成的纪要会实时出现在这里。' },
   { icon: 'edit', tint: 'tint-lavender', name: '自创题练习', desc: '基于已完成的课堂纪要自动出题：选择题（随机单选 / 多选 / 不定项）、判断、填空、简答，可按课程与章节筛选；作答后即时批改并展示解析，错题自动进入错题本，支持按章节重练与分页浏览。' },
-  { icon: 'chart', tint: 'tint-lavender', name: '数据看板', desc: '个人学习数据一页看清：课堂总数、累计追问、练习题量、错题数四项指标，加上每日追问趋势、材料类型占比、高频知识点排行与热门追问词云；看板展示的是你本人的学习数据，管理员看到的也是自己的。' },
-  { icon: 'sliders', tint: 'tint-lavender', name: '个人设置', desc: '维护个人资料、头像、手机号 / 邮箱与登录密码。处理与生成参数由系统统一按最佳配置运行，无需手动调整。' },
+  { icon: 'chart', tint: 'tint-lavender', name: '数据看板', desc: '个人学习数据一页看清：课堂总数、累计追问、练习题量、错题数四项指标，加上每日追问趋势、材料类型占比、高频知识点排行与热门追问词云；看板展示的都是你本人的学习数据。' },
+  { icon: 'crown', tint: 'tint-lavender', name: '会员中心', desc: '会员权益与用量中心：免费版每月有智能问答与纪要生成额度，开通月卡 / 季卡 / 年卡后即不限次数。在侧边栏「会员中心」选择套餐 → 扫码支付 → 确认开通；已是会员再次购买按续费处理，到期日自动顺延。开通后侧边栏与个人设置会展示皇冠标识与会员到期日期。' },
+  { icon: 'sliders', tint: 'tint-lavender', name: '个人设置', desc: '维护个人资料、头像、手机号 / 邮箱与登录密码；会员用户可在这里查看皇冠标识与会员到期日期。处理与生成参数由系统统一按最佳配置运行，无需手动调整。' },
   { icon: 'flag', tint: 'tint-lavender', name: '问题反馈', desc: '遇到 Bug 或有建议？填写标题与描述、附上截图提交即可，提交后会收到确认提示。' },
   { icon: 'horn', tint: 'tint-lavender', name: '公告管理', desc: '平台公告与最新通知集中查看：新公告通过侧边栏角标与登录弹窗提醒一次，支持搜索与按时间筛选，浏览后角标自动清除。' },
 ]
@@ -94,7 +95,7 @@ const DEFAULT_FAQS: { q: string; a: string }[] = [
   },
   {
     q: '数据看板上的数字和别人看到的一样吗？',
-    a: '不一样。看板展示的是你本人的学习数据（课堂、问答、练习与错题），每个人各看各的；管理员打开自己的看板看到的同样是管理员账号自己的数据。',
+    a: '不一样。看板展示的是你本人的学习数据（课堂、问答、练习与错题），每个人各看各的。',
   },
 ]
 const faqs = ref(DEFAULT_FAQS.map((f) => ({ ...f })))
@@ -155,7 +156,7 @@ const faqView = ref<{ q: string; a: string } | null>(null)
     </section>
 
     <!-- 板块导览 -->
-    <h2 class="h3 sec-title">八大板块导览</h2>
+    <h2 class="h3 sec-title">九大板块导览</h2>
     <div class="board-grid">
       <div v-for="(b, i) in boards" :key="b.name" class="board-card" :style="{ '--d': `${i * 55}ms` }">
         <div class="board-icon" :class="b.tint"><AppIcon :name="b.icon" :size="18" /></div>
@@ -224,7 +225,7 @@ const faqView = ref<{ q: string; a: string } | null>(null)
       </div>
     </div>
 
-    <p class="text-caption foot">更多问题可通过「问题反馈」联系我们，或联系管理员查看系统日志排查。</p>
+    <p class="text-caption foot">更多问题可通过「问题反馈」联系我们。</p>
 
     <!-- 常见问题详情弹窗 -->
     <FaqModal :faq="faqView" @close="faqView = null" />

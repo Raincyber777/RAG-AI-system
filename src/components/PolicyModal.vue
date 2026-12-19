@@ -158,6 +158,7 @@ onBeforeUnmount(() => {
 
 .policy-body { overflow-y: auto; flex: 1; min-height: 0; padding-right: 6px; }
 .policy-title { font-size: 20px; font-weight: 800; color: var(--ink-deep); letter-spacing: -0.3px; }
+[data-theme='dark'] .policy-title { color: var(--text-primary); }
 .policy-updated { font-size: 12px; color: var(--stone); margin-top: 4px; }
 .policy-h { font-size: 14.5px; font-weight: 700; color: var(--ink); margin-top: 20px; margin-bottom: 6px; }
 .policy-p { font-size: 13.5px; line-height: 1.9; color: var(--slate); margin-top: 8px; }

@@ -173,22 +173,27 @@ function applyCharts(d: DashboardCharts) {
     ],
   })
 
-  // 环形：上传材料类型占比（0 值类不进图，避免空扇区与图例噪音）
-  pie?.setOption({
-    tooltip: { trigger: 'item', formatter: '{b}: {c} 份 ({d}%)', ...tooltipStyle() },
-    legend: { bottom: 0, icon: 'circle', textStyle: { color: chartColors().label, fontSize: 12 } },
-    color: NOTION_PALETTE,
-    series: [
-      {
-        type: 'pie',
-        radius: ['52%', '74%'],
-        center: ['50%', '44%'],
-        itemStyle: { borderColor: chartColors().border, borderWidth: 2, borderRadius: 6 },
-        label: { show: false },
-        data: d.materials.filter((m) => m.value > 0),
-      },
-    ],
-  })
+  // 环形：上传材料类型占比（0 值类不进图，避免空扇区与图例噪音）。
+  // 无任何数据时清空画布不渲染圆环——空态提示文字单独展示，不再出现灰色占位圆圈
+  if (!d.materials.some((m) => m.value > 0)) {
+    pie?.clear()
+  } else {
+    pie?.setOption({
+      tooltip: { trigger: 'item', formatter: '{b}: {c} 份 ({d}%)', ...tooltipStyle() },
+      legend: { bottom: 0, icon: 'circle', textStyle: { color: chartColors().label, fontSize: 12 } },
+      color: NOTION_PALETTE,
+      series: [
+        {
+          type: 'pie',
+          radius: ['52%', '74%'],
+          center: ['50%', '44%'],
+          itemStyle: { borderColor: chartColors().border, borderWidth: 2, borderRadius: 6 },
+          label: { show: false },
+          data: d.materials.filter((m) => m.value > 0),
+        },
+      ],
+    })
+  }
 
   // 条形：高频知识点 TOP10（标签超长截短，完整名看 tooltip）
   bar?.setOption({

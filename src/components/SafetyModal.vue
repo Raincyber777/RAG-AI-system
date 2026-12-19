@@ -73,6 +73,7 @@ const META = computed(() => {
 .safety-tag.is-quota { background: rgba(245, 196, 81, 0.18); color: #b47b0e; }
 [data-theme='dark'] .safety-tag.is-quota { color: #f0c75e; background: rgba(240, 199, 94, 0.14); }
 .safety-title { font-size: 19px; font-weight: 800; color: var(--ink-deep); margin-top: 12px; letter-spacing: -0.3px; }
+[data-theme='dark'] .safety-title { color: var(--text-primary); }
 .safety-content {
   font-size: 13.5px; line-height: 1.9; color: var(--slate);
   margin-top: 12px; padding: 14px; border-radius: 12px;

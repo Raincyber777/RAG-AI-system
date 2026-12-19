@@ -41,6 +41,8 @@ import { markAllRead, pendingAnnouncement } from '@/store/notice'
   padding: 4px 10px; border-radius: 999px;
 }
 .notice-title { font-size: 19px; font-weight: 800; color: var(--ink-deep); margin-top: 12px; letter-spacing: -0.3px; }
+/* 夜间主题：弹窗卡片是深底，标题用浅色（ink-deep 在夜间主题是深色，深底上不可读） */
+[data-theme='dark'] .notice-title { color: var(--text-primary); }
 .notice-time { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--stone); margin-top: 6px; }
 .notice-content {
   font-size: 13.5px; line-height: 1.9; color: var(--slate);

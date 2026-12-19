@@ -4,37 +4,13 @@
  * 修改统一走后端 /auth/me/ 与 /auth/password/；更换手机号 / 邮箱需绑定邮箱验证码（/auth/me/phone/、/auth/me/email/）
  * 转写、抽帧、纪要生成与问答参数统一采用系统最佳配置，不提供用户侧调整
  */
-import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { ref, reactive, computed, onBeforeUnmount } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import { userProfile } from '@/store/study'
-import { isGuest, openAuth, updateCurrentUser, membershipModalOpen } from '@/store/auth'
-import { authApi, type MembershipStatus } from '@/api'
+import { isGuest, openAuth, updateCurrentUser } from '@/store/auth'
+import { authApi } from '@/api'
 import { ApiError } from '@/api/http'
 import { UPLOAD_ACCEPT, isSupportedImage } from '@/utils/uploadFormats'
-
-// ---------- 会员中心（虚拟付费演示）：档位与当月配额展示 ----------
-const membership = ref<MembershipStatus | null>(null)
-async function loadMembership() {
-  if (isGuest.value) return
-  try {
-    membership.value = await authApi.membership()
-  } catch {
-    membership.value = null
-  }
-}
-const memBadge = computed(() =>
-  membership.value?.is_admin ? '管理员全功能' : membership.value?.vip_active ? '会员' : '免费版',
-)
-const memLine = computed(() => {
-  const m = membership.value
-  if (!m) return '档位信息加载中…'
-  if (m.is_admin) return '管理员账号全功能开放，无需会员'
-  if (m.vip_active) return `会员权益生效中${m.vip_expire_at ? `，${m.vip_expire_at} 到期` : ''}`
-  return `本月免费额度：问答 ${m.qa_used}/${m.qa_limit} · 纪要 ${m.notes_used}/${m.notes_limit}`
-})
-onMounted(loadMembership)
-// 弹窗关闭（可能刚完成购买/续期）后刷新额度
-watch(membershipModalOpen, (v) => { if (!v) loadMembership() })
 
 // ---------- 个人资料（保存后经 updateCurrentUser 同步会话与共享资料） ----------
 const nameInput = ref(userProfile.name)
@@ -294,7 +270,12 @@ async function updatePassword() {
             </button>
             <input ref="avatarInput" type="file" hidden :accept="UPLOAD_ACCEPT.image" @change="onAvatarChange" />
             <div>
-              <div class="h3">{{ nameInput || userProfile.name }}</div>
+              <div class="h3 name-row">
+                {{ nameInput || userProfile.name }}
+                <!-- 会员标注：皇冠 + 截止日期（日期与皇冠间留距） -->
+                <AppIcon v-if="userProfile.vip" name="crown" :size="16" class="vip-ico" />
+                <span v-if="userProfile.vip && userProfile.vipExpire" class="vip-expire">会员至 {{ userProfile.vipExpire }}</span>
+              </div>
               <div class="text-sm">{{ userProfile.email }}</div>
             </div>
           </div>
@@ -397,32 +378,6 @@ async function updatePassword() {
           </button>
         </section>
 
-        <!-- 会员中心（虚拟付费演示）：档位与当月配额，开通入口走会员弹窗 -->
-        <section class="card card-lg mem-card">
-          <div class="flex items-center gap-md mb-md">
-            <span class="mem-crown-ico"><AppIcon name="star" :size="16" /></span>
-            <div class="flex-1">
-              <div class="h4 mb-0">会员中心</div>
-              <div class="text-caption">{{ memLine }}</div>
-            </div>
-            <span class="mem-badge" :class="{ on: membership?.vip_active }">{{ memBadge }}</span>
-          </div>
-          <div v-if="membership && !membership.is_admin" class="mem-quotas">
-            <div class="mem-quota">
-              <span>智能问答（本月）</span>
-              <b>{{ membership.qa_used }} / {{ membership.qa_limit || '无限' }}</b>
-            </div>
-            <div class="mem-quota">
-              <span>纪要生成（本月）</span>
-              <b>{{ membership.notes_used }} / {{ membership.notes_limit || '无限' }}</b>
-            </div>
-          </div>
-          <button v-if="!membership?.is_admin" class="btn btn-gold" @click="membershipModalOpen = true">
-            <AppIcon name="star" :size="14" /> {{ membership?.vip_active ? '续费会员' : '立即开通' }}
-          </button>
-          <p v-else class="text-caption" style="margin: 0;">管理员账号全功能开放，无需会员。</p>
-        </section>
-
       </div>
       <div class="col">
           <!-- 修改密码：与个人资料同组，账号安全相关设置集中在一起 -->
@@ -487,35 +442,10 @@ async function updatePassword() {
 .group-title { font-size: 15px; font-weight: 600; color: var(--charcoal); letter-spacing: 0.2px; }
 .group-sub { font-size: 12.5px; color: var(--stone); }
 .group-head::after { content: ''; flex: 1; height: 1px; background: var(--hairline); }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .col { display: flex; flex-direction: column; gap: 16px; }
-
-/* 会员中心卡片（虚拟付费演示）：金色系点缀区分于普通功能卡 */
-.mem-card { border: 1px solid color-mix(in srgb, #e89b2c 32%, transparent); }
-.mem-crown-ico {
-  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
-  background: linear-gradient(135deg, #f5c451, #e89b2c); color: #fff;
-  display: flex; align-items: center; justify-content: center;
-}
-.mem-badge {
-  font-size: 12px; font-weight: 700; color: var(--stone);
-  background: var(--surface-soft); border-radius: 999px; padding: 4px 10px;
-}
-.mem-badge.on {
-  color: #b47b0e; background: rgba(245, 196, 81, 0.18);
-}
-[data-theme='dark'] .mem-badge.on { color: #f0c75e; background: rgba(240, 199, 94, 0.14); }
-.mem-quotas { display: flex; flex-direction: column; gap: 9px; margin-bottom: 14px; }
-.mem-quota { display: flex; justify-content: space-between; font-size: 13px; color: var(--slate); }
-.mem-quota b { color: var(--ink); font-variant-numeric: tabular-nums; }
-.btn-gold {
-  width: 100%; border: none; cursor: pointer; border-radius: 12px; padding: 12px;
-  font-size: 14px; font-weight: 700; color: #fff;
-  background: linear-gradient(135deg, #f5c451, #e89b2c);
-  display: flex; align-items: center; justify-content: center; gap: 7px;
-  transition: filter 0.15s ease, transform 0.15s ease;
-}
-.btn-gold:hover { filter: brightness(1.06); transform: translateY(-1px); }
+/* 两列等高：卡片填满列高，修改密码底部与左侧个人资料底部齐平 */
+.col > .card { flex: 1; }
 
 /* ---------- 游客态：待登录提示 ---------- */
 .guest-state {
@@ -546,6 +476,15 @@ async function updatePassword() {
 }
 .avatar-edit:hover .avatar-mask, .avatar-edit:focus-visible .avatar-mask { opacity: 1; }
 .avatar-tip { font-size: 12px; color: var(--brand-green); margin: -8px 0 12px; }
+/* 用户名行：名字 + 会员皇冠 + 截止日期 pill（日期与皇冠间额外留距） */
+.name-row { display: inline-flex; align-items: center; gap: 6px; }
+.vip-ico { color: var(--primary); flex-shrink: 0; }
+.vip-expire {
+  margin-left: 8px; /* 叠加 name-row 的 6px gap，与皇冠拉开距离 */
+  font-size: 12.5px; font-weight: 600; color: var(--primary);
+  background: var(--accent-soft); border-radius: 999px; padding: 3px 10px;
+  white-space: nowrap;
+}
 .locked-row { display: flex; align-items: center; gap: 8px; }
 .locked-row .secret-wrap { flex: 1; min-width: 0; }
 .input-locked { background: var(--surface-soft); color: var(--steel); cursor: not-allowed; }

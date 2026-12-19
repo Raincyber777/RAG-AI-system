@@ -381,6 +381,7 @@ onBeforeUnmount(() => {
 .auth-x:hover { background: var(--hairline-soft); color: var(--ink); }
 .auth-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 16px; }
 .auth-brand-name { font-size: 17px; font-weight: 800; color: var(--ink-deep); letter-spacing: -0.2px; }
+[data-theme='dark'] .auth-brand-name { color: var(--text-primary); }
 .modal-enter-active, .modal-leave-active { transition: opacity 0.2s ease; }
 .modal-enter-active .auth-card, .modal-leave-active .auth-card { transition: transform 0.2s ease; }
 .modal-enter-from, .modal-leave-to { opacity: 0; }

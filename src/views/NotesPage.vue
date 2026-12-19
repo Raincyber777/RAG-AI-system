@@ -309,12 +309,20 @@ async function retryNote(n: ClassNote) {
       </div>
     </div>
 
-    <!-- 空态 -->
+    <!-- 空态：有纪要但当前筛选/页码无匹配 -->
     <div v-else-if="filtered.length" class="empty-state">
       <div class="empty-ico"><AppIcon name="book" :size="26" /></div>
       <p class="h4">没有匹配的纪要</p>
       <p class="text-sm muted">到「课堂纪要」工作台上传材料，生成第一份课堂纪要吧</p>
       <router-link to="/studio" class="btn btn-primary" style="margin-top: 14px"><AppIcon name="spark" :size="14" /> 前往工作台</router-link>
+    </div>
+
+    <!-- 空态：账号还没有任何纪要（新用户） -->
+    <div v-else class="empty-state">
+      <div class="empty-ico"><AppIcon name="book" :size="26" /></div>
+      <p class="h4">还没有课堂纪要</p>
+      <p class="text-sm muted">到「课堂纪要」工作台上传录音 / 视频 / 课件，AI 自动生成结构化纪要，可随时追问与练习</p>
+      <router-link to="/studio" class="btn btn-primary" style="margin-top: 14px"><AppIcon name="spark" :size="14" /> 去生成第一份纪要</router-link>
     </div>
 
     <!-- 分页条（Element）：悬浮玻璃胶囊，固定在内容区底部 -->

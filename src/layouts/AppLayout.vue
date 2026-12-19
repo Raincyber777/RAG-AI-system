@@ -28,7 +28,18 @@ const sidebarOpen = ref(false)
 const shellEnter = recentlyWarped() || route.query.sso === '1'
 const shellExiting = ref(false)
 
-const navs = [
+/** 侧边栏导航项：path=路由页；action=动作项（会员中心无独立路由，点击打开全局会员弹窗） */
+type NavItem =
+  | { path: string; icon: string; label: string; action?: undefined }
+  | { path?: undefined; icon: string; label: string; action: () => void }
+
+/** 打开会员中心弹窗（移动端抽屉先收起） */
+function openMembership() {
+  sidebarOpen.value = false
+  membershipModalOpen.value = true
+}
+
+const navs: NavItem[] = [
   { path: '/studio', icon: 'file', label: '课堂纪要' },
   { path: '/qa', icon: 'chat', label: '智能问答' },
   { path: '/notes', icon: 'book', label: '我的纪要' },
@@ -36,6 +47,7 @@ const navs = [
   { path: '/study', icon: 'activity', label: '学习中心' },
   { path: '/dashboard', icon: 'chart', label: '数据看板' },
   { path: '/announcements', icon: 'horn', label: '公告管理' },
+  { icon: 'crown', label: '会员中心', action: openMembership },
   { path: '/settings', icon: 'sliders', label: '个人设置' },
   { path: '/feedback', icon: 'flag', label: '问题反馈' },
   { path: '/guide', icon: 'star', label: '使用说明' },
@@ -151,24 +163,28 @@ function guestDrop(e: DragEvent) {
       </div>
 
       <nav class="rail-nav">
-        <router-link
-          v-for="n in navs"
-          :key="n.path"
-          :to="n.path"
-          class="rail-item"
-          :class="{ active: route.path === n.path }"
-          :title="n.label"
-          @click="sidebarOpen = false"
-        >
-          <span class="rail-ico">
-            <GlowDot v-if="route.path === n.path" :size="5" color="var(--accent)" pulse class="rail-glow" />
-            <AppIcon :name="n.icon" :size="19" />
-          </span>
-          <span class="rail-label">{{ n.label }}</span>
-          <span v-if="n.path === '/announcements' && unreadCount > 0" class="rail-badge">{{ badgeText(unreadCount) }}</span>
-        </router-link>
-
-
+        <template v-for="n in navs" :key="n.path ?? n.label">
+          <!-- 动作项（会员中心）：无路由，点击打开会员弹窗 -->
+          <button v-if="n.action" class="rail-item" :title="n.label" @click="n.action?.()">
+            <span class="rail-ico"><AppIcon :name="n.icon" :size="19" /></span>
+            <span class="rail-label">{{ n.label }}</span>
+          </button>
+          <router-link
+            v-else
+            :to="n.path"
+            class="rail-item"
+            :class="{ active: route.path === n.path }"
+            :title="n.label"
+            @click="sidebarOpen = false"
+          >
+            <span class="rail-ico">
+              <GlowDot v-if="route.path === n.path" :size="5" color="var(--accent)" pulse class="rail-glow" />
+              <AppIcon :name="n.icon" :size="19" />
+            </span>
+            <span class="rail-label">{{ n.label }}</span>
+            <span v-if="n.path === '/announcements' && unreadCount > 0" class="rail-badge">{{ badgeText(unreadCount) }}</span>
+          </router-link>
+        </template>
       </nav>
 
       <div class="rail-foot">
@@ -179,7 +195,11 @@ function guestDrop(e: DragEvent) {
             <span v-else class="avatar" :style="{ background: userProfile.color }">{{ userProfile.name[0] }}</span>
           </span>
           <span class="rail-label rail-user">
-            <span class="user-name">{{ isGuest ? '游客' : userProfile.name }}</span>
+            <span class="user-row">
+              <span class="user-name">{{ isGuest ? '游客' : userProfile.name }}</span>
+              <!-- 会员标注：皇冠图标，仅有效会员展示 -->
+              <AppIcon v-if="!isGuest && userProfile.vip" name="crown" :size="14" class="user-vip" />
+            </span>
           </span>
         </button>
         <button class="rail-item" @click="showLogoutConfirm = true" title="退出登录">
@@ -315,6 +335,10 @@ function guestDrop(e: DragEvent) {
 .avatar-photo { object-fit: cover; width: 22px; height: 22px; }
 .avatar-guest { background: var(--surface); color: var(--stone); }
 .rail-user .user-name { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+/* 用户名 + 会员金冠徽标同行 */
+.user-row { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.user-row .user-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.user-vip { flex-shrink: 0; color: var(--primary); }
 
 /* ---- 工作区：命令栏 + 内容 ---- */
 .workspace {
