@@ -250,10 +250,16 @@ function toggleVoice() {
 
 // ---------- 发送（组装本表面 composer 状态后委托引擎） ----------
 const input = ref('')
+/** 生成中且输入框为空 → 显示停止按钮；一旦开始输入（或挂上附件）就切回发送按钮，
+ * 此时发送会先中断当前任务再执行新提问；清空输入则按钮又变回停止 */
+const busyIdle = computed(() => (isTyping.value || isStreaming.value) && !input.value.trim() && !attachments.value.length)
 function send() {
   const text = input.value.trim()
-  if ((!text && !attachments.value.length) || isTyping.value || isStreaming.value) return
+  if (!text && !attachments.value.length) return
   engine.reportDwell()
+  // 生成中发送：先中断当前任务（流式中的回答原地标记「已停止生成」），再立即执行新提问
+  if (isTyping.value || isStreaming.value) stopActiveTask()
+  if (!activeSessionId.value) createSession()
   if (!activeSessionId.value) createSession()
   const full = engine.withQuote(text)
   const imgFiles = attachments.value.filter((a) => a.kind === 'image').map((a) => a.file).filter((f): f is File => !!f)
@@ -718,7 +724,7 @@ void demo
           >
             <AppIcon name="mic" :size="16" />
           </button>
-          <button v-if="isTyping || isStreaming" class="send-btn stop" title="停止生成" aria-label="停止生成" @click="stopGenerating">
+          <button v-if="busyIdle" class="send-btn stop" title="停止生成" aria-label="停止生成" @click="stopGenerating">
             <AppIcon name="square" :size="14" />
           </button>
           <button v-else class="send-btn" title="发送" aria-label="发送" :disabled="!input.trim() && !attachments.length" @click="send">
@@ -1088,8 +1094,12 @@ void demo
 }
 .send-btn:hover:not(:disabled) { background: var(--primary-pressed); }
 .send-btn:disabled { background: var(--hairline); color: var(--muted); cursor: not-allowed; }
-.send-btn.stop { background: var(--ink-deep); }
-.send-btn.stop:hover { background: var(--charcoal); }
+/* 停止态：danger 红调跟随主题（原 ink-deep 深底在夜间隐入背景，只剩一个黑方块） */
+.send-btn.stop {
+  background: var(--danger-soft); color: var(--danger);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 38%, transparent);
+}
+.send-btn.stop:hover { background: color-mix(in srgb, var(--danger) 20%, transparent); }
 .composer-tip { text-align: center; font-size: 11.5px; color: var(--muted); margin-top: 8px; }
 .voice-tip { color: var(--link-blue); font-weight: 500; }
 .attach-tip { color: var(--error); font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 4px; }
@@ -1183,16 +1193,17 @@ void demo
 /* 固定在消息区右缘 right:16px：常显滚动条占 8px，导航与它之间留 8px 间隙，互不遮挡 */
 .msg-nav {
   position: absolute; right: 16px; top: 50%; transform: translateY(-50%);
-  z-index: 7; width: 40px; max-height: 72vh;
+  z-index: 7; width: 40px; height: 40px;
   display: flex; flex-direction: column; overflow: hidden;
   background: var(--canvas); border: 1px solid var(--hairline);
   border-radius: 999px; box-shadow: 0 6px 20px rgba(10, 21, 48, 0.12);
-  transition: width 0.22s ease, border-radius 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+  transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
   user-select: none;
 }
 .msg-nav:hover,
 .msg-nav:focus-within {
-  width: 268px; border-radius: var(--radius-lg);
+  /* 展开态固定高度（不随条目增减），内容超出时在 .nav-list 内部出竖直滚动条 */
+  width: 268px; height: min(440px, 72vh); border-radius: var(--radius-lg);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
   box-shadow: 0 8px 26px color-mix(in srgb, var(--accent) 16%, transparent);
 }
