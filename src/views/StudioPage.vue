@@ -487,7 +487,7 @@ function buildSteps(files: InputFile[]): AgentStep[] {
     steps.push({ key: 'vision', label: '图片理解', desc: '多模态大模型识别板书 / 幻灯片文字与公式', icon: 'image', status: 'pending' })
   }
   if (kinds.has('zip')) {
-    steps.push({ key: 'unzip', label: '解压压缩包', desc: '扫描内嵌文件，仅解析支持的文档格式', icon: 'folder', status: 'pending' })
+    steps.push({ key: 'unzip', label: '解压压缩包', desc: '扫描内嵌文件，解析文档 / 音频 / 图片', icon: 'folder', status: 'pending' })
   }
   if (kinds.has('doc')) {
     steps.push({ key: 'docs', label: '讲义文本抽取', desc: 'PDF / Word / 文本 · 段落切分与公式定位', icon: 'file', status: 'pending' })
@@ -859,7 +859,8 @@ async function startGenerate() {
   for (const f of targets) {
     if (genState.value !== 'running') break // 用户已停止：剩余材料不再提交
     try {
-      const n = await notesApi.create({ course: effCourse(f), title: effTheme(f), duration: '' }, f.file)
+      // replace=true：同名纪要属于自己时覆盖重新生成（旧记录级联删除，新纪要沿用原命名）
+      const n = await notesApi.create({ course: effCourse(f), title: effTheme(f), duration: '', replace: 'true' }, f.file)
       okList.push(n)
       // 逐份即时登记：中途停止时 runNotes 已含已提交的份，停止逻辑才能把它们全部取消
       const item: RunNoteItem = { id: String(n.id), title: n.title, status: n.status, failReason: n.fail_reason, fileName: f.name }
@@ -876,10 +877,6 @@ async function startGenerate() {
     markRunningStepFailed()
     genState.value = 'stopped'
     genError.value = firstError instanceof ApiError ? firstError.message : '生成请求失败，请确认后端已启动'
-    // 纪要命名全局唯一：重名时弹窗明确告知（后端 400 校验文案透传）
-    if (firstError instanceof ApiError && firstError.message.includes('此纪要命名已存在')) {
-      ElMessageBox.alert('此纪要命名已存在，请换一个名字再生成。', '命名重复', { confirmButtonText: '知道了' })
-    }
     return
   }
   if (failedCount) genError.value = `${failedCount} 个材料提交失败，其余正在正常生成`

@@ -112,7 +112,7 @@ export interface ApiNote {
 
 export const notesApi = {
   list: () => listAll<ApiNote>('/notes/'),
-  create: (fields: { course: string; title: string; duration: string }, file?: File) => {
+  create: (fields: { course: string; title: string; duration: string; replace?: string }, file?: File) => {
     const fd = buildForm(fields, file ? { source: file } : {})
     return request<ApiNote>('/notes/', { method: 'POST', form: fd })
   },
