@@ -33,6 +33,8 @@ import {
   ZIP_IMAGE_EXTS,
   ZIP_INNER_MAX_MB,
   ZIP_PARSEABLE_EXTS,
+  ZIP_VIDEO_EXTS,
+  ZIP_VIDEO_MAX_MB,
   detectUploadKind,
   uploadAcceptAttr,
   formatFileSize,
@@ -285,7 +287,7 @@ async function addFolderCard(folderName: string, items: { file: File; path?: str
       skipped++
       continue
     }
-    const maxMB = ZIP_AUDIO_EXTS.includes(ext) ? ZIP_AUDIO_MAX_MB : ZIP_INNER_MAX_MB
+    const maxMB = ZIP_AUDIO_EXTS.includes(ext) || ZIP_VIDEO_EXTS.includes(ext) ? ZIP_AUDIO_MAX_MB : ZIP_INNER_MAX_MB
     if (f.size > maxMB * 1024 * 1024) {
       skipped++
       continue
@@ -294,7 +296,7 @@ async function addFolderCard(folderName: string, items: { file: File; path?: str
     docCount++
   }
   if (!docCount) {
-    flashZoneTip(`「${folderName}」里没有可生成纪要的内容（支持 文档 pdf / word / ppt / excel / 文本、音频 mp3 / wav / m4a、图片 png / jpg），未添加`)
+    flashZoneTip(`「${folderName}」里没有可生成纪要的内容（支持 文档 pdf / word / ppt / excel / 文本、音频 mp3 / wav / m4a、视频 mp4 / mov、图片 png / jpg），未添加`)
     return
   }
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
@@ -487,7 +489,7 @@ function buildSteps(files: InputFile[]): AgentStep[] {
     steps.push({ key: 'vision', label: '图片理解', desc: '多模态大模型识别板书 / 幻灯片文字与公式', icon: 'image', status: 'pending' })
   }
   if (kinds.has('zip')) {
-    steps.push({ key: 'unzip', label: '解压压缩包', desc: '扫描内嵌文件，解析文档 / 音频 / 图片', icon: 'folder', status: 'pending' })
+    steps.push({ key: 'unzip', label: '解压压缩包', desc: '扫描内嵌文件，解析文档 / 音频 / 视频 / 图片', icon: 'folder', status: 'pending' })
   }
   if (kinds.has('doc')) {
     steps.push({ key: 'docs', label: '讲义文本抽取', desc: 'PDF / Word / 文本 · 段落切分与公式定位', icon: 'file', status: 'pending' })
@@ -1211,7 +1213,7 @@ onBeforeUnmount(() => {
             <div v-else class="upload-text">已达 {{ MAX_FILES }} 个材料上限，可先移除部分再上传</div>
             <!-- 多文件上传提示徽章：呼吸光晕突出「可批量」，空态与未满时展示 -->
             <div v-if="inputFiles.length < MAX_FILES" class="multi-badge">
-              <AppIcon name="layers" :size="13" /> 支持批量：多选 / 文件夹 / zip 压缩包（文件夹与 zip 内多份文件——文档、录音、课件图片——合并成一份纪要），按队列顺序依次生成（最多 {{ MAX_FILES }} 个材料）
+              <AppIcon name="layers" :size="13" /> 支持批量：多选 / 文件夹 / zip 压缩包（文件夹与 zip 内多份文件——文档、录音、视频、课件图片——合并成一份纪要），按队列顺序依次生成（最多 {{ MAX_FILES }} 个材料）
             </div>
             <div class="kind-hints">
               <span class="kind-hint"><AppIcon name="headphones" :size="13" /> 音频 mp3 / wav / m4a 等</span>
@@ -2008,6 +2010,16 @@ button.cite-chip:hover { background: var(--primary); color: var(--on-primary); }
 
 .note-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hairline-soft); font-size: 12px; color: var(--stone); }
 .confirm-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+/* 确认按钮双主题：薄荷绿"成功"色调，跟随 data-theme 语义变量自动切换明暗 */
+.confirm-row .btn {
+  background: var(--tint-mint);
+  border-color: color-mix(in srgb, var(--brand-green) 35%, transparent);
+  color: var(--brand-green);
+}
+.confirm-row .btn:hover {
+  background: color-mix(in srgb, var(--brand-green) 16%, transparent);
+  border-color: var(--brand-green);
+}
 
 /* 引用溯源卡片 */
 .source-card {
