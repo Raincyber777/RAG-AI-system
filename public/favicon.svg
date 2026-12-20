@@ -1,25 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" fill="none">
+  <!-- 品牌 3D 立体书 favicon：夜晚版（明亮银白，亮暗浏览器底色均可辨），透明背景 -->
+  <path d="M67.5 125.5V100.885L126.324 77.5L127.5 100.885L67.5 125.5Z" fill="url(#f0)"/>
+  <path d="M68.5 101.58L12.6753 79.5L11.5 88.0867V101.58L68.5 125.5V101.58Z" fill="url(#f1)"/>
+  <path d="M125.871 55.1215C126.218 55.3709 126.597 55.6146 127 55.8491V75.0179C126.685 75.2517 126.422 75.4929 126.214 75.7123C125.528 76.437 125.17 77.17 125.015 77.5221C124.694 78.245 124.573 78.8773 124.533 79.0963C124.497 79.2888 124.471 79.4757 124.451 79.6496L68 101V76.8264L125.708 55C125.763 55.0409 125.817 55.0826 125.871 55.1215Z" fill="url(#f2)"/>
+  <path d="M68.5 76.5649L14.5 53.5V79.0584L68.5 101.5V76.5649Z" fill="url(#f3)"/>
+  <path d="M68.6369 72.1655L20.9946 51.7276C19.5146 51.0926 19.3537 49.0581 20.7155 48.1984L51.0791 29.0288C51.6069 28.6956 52.26 28.6279 52.8449 28.8458L68.7298 34.7627C69.1733 34.9279 69.661 34.9305 70.1062 34.77L86.5893 28.8283C87.1645 28.6209 87.803 28.6881 88.3224 29.0106L119.207 48.1843C120.588 49.0412 120.424 51.0992 118.926 51.7278L70.1991 72.1717C69.6991 72.3815 69.1352 72.3793 68.6369 72.1655Z" fill="url(#f4)"/>
+  <path d="M16.9175 55.2059L67.0574 76.3476C68.2995 76.8713 69.7005 76.8713 70.9426 76.3476L120.557 55.4274C123.853 54.0376 127.5 56.4576 127.5 60.0346V73.8486C127.5 75.8594 126.295 77.6746 124.443 78.4558L70.9426 101.014C69.7005 101.538 68.2995 101.538 67.0574 101.014L17.4426 80.094C14.1467 78.7043 10.5 81.1242 10.5 84.7012V98.5153C10.5 100.526 11.7045 102.341 13.5574 103.122L67.0574 125.681C68.2995 126.205 69.7005 126.205 70.9426 125.681L127.5 101.833" stroke-width="3" stroke="url(#f5)"/>
+  <path d="M71.5 88.5L122.5 66.5" stroke="#CED8E0"/>
+  <path d="M13.5 90.5L65.5 112.5" stroke="#C4D2DC"/>
+  <path d="M68.5898 30.7858L57.4349 27.0652C55.7656 26.5084 55.5771 24.2228 57.1325 23.4L68.283 17.5019C68.8756 17.1884 69.5858 17.1927 70.1746 17.5133L81.0099 23.4133C82.5378 24.2452 82.3484 26.4964 80.7029 27.0614L69.8721 30.7802C69.4569 30.9228 69.0062 30.9247 68.5898 30.7858Z" fill="url(#f6)"/>
   <defs>
-    <linearGradient id="t" x1="5" y1="3" x2="27" y2="29" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#1e2249"/><stop offset="1" stop-color="#0a0c1e"/>
+    <linearGradient id="f0" x1="124.559" y1="88.5769" x2="66.7123" y2="112.511" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#536476"/><stop offset="0.5" stop-color="#87939F"/><stop offset="1" stop-color="#FEFEFE"/>
     </linearGradient>
-    <linearGradient id="s" x1="9" y1="6" x2="25" y2="25" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#d9d3fd">
-        <animate attributeName="stop-color" values="#d9d3fd;#b7a9f7;#9d8cf1;#d9d3fd" dur="4s" repeatCount="indefinite"/>
-      </stop>
-      <stop offset="1" stop-color="#9d8cf1">
-        <animate attributeName="stop-color" values="#9d8cf1;#d9d3fd;#b7a9f7;#9d8cf1" dur="4s" repeatCount="indefinite"/>
-      </stop>
+    <linearGradient id="f1" x1="68.5" y1="113.159" x2="10.9627" y2="93.406" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#536476"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <linearGradient id="f2" x1="68" y1="87.2255" x2="129.485" y2="68.1227" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#536476"/><stop offset="1" stop-color="white"/>
+    </linearGradient>
+    <linearGradient id="f3" x1="19.1957" y1="69.0844" x2="69.0873" y2="85.07" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#536476"/><stop offset="0.482723" stop-color="#7C8997"/><stop offset="0.587273" stop-color="#96A1AB"/><stop offset="1" stop-color="#F9F9F9"/>
+    </linearGradient>
+    <linearGradient id="f4" x1="70" y1="28.5" x2="70" y2="72.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F6F8FA"/><stop offset="0.524038" stop-color="#BACBDC"/><stop offset="1" stop-color="#A3BBD3"/>
+    </linearGradient>
+    <linearGradient id="f5" x1="69" y1="52.5" x2="69" y2="126.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="white"/><stop offset="1" stop-color="#A0B7C9"/>
+    </linearGradient>
+    <linearGradient id="f6" x1="69.2319" y1="15.25" x2="69.2319" y2="31" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FDFDFD"/><stop offset="1" stop-color="#D7DDE2"/>
     </linearGradient>
   </defs>
-  <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#t)"/>
-  <!-- 主星背后的柔光晕：同造型放大复制，透明度缓慢呼吸 -->
-  <path d="M17 4C18.2 10.9 21.6 14.3 28.5 15.5C21.6 16.7 18.2 20.1 17 27C15.8 20.1 12.4 16.7 5.5 15.5C12.4 14.3 15.8 10.9 17 4Z" transform="translate(17 15.5) scale(1.25) translate(-17 -15.5)" fill="#a292f2" opacity="0.25">
-    <animate attributeName="opacity" values="0.12;0.35;0.12" dur="3s" repeatCount="indefinite"/>
-  </path>
-  <path d="M17 4C18.2 10.9 21.6 14.3 28.5 15.5C21.6 16.7 18.2 20.1 17 27C15.8 20.1 12.4 16.7 5.5 15.5C12.4 14.3 15.8 10.9 17 4Z" fill="url(#s)"/>
-  <!-- 星尖小晶花：缓慢闪烁 -->
-  <path d="M0 -2.6C0.25 -1 1 -0.25 2.6 0C1 0.25 0.25 1 0 2.6C-0.25 1 -1 0.25 -2.6 0C-1 -0.25 -0.25 -1 0 -2.6Z" transform="translate(9.5 22.5)" fill="#cfc7fb">
-    <animate attributeName="opacity" values="0.35;1;0.35" dur="2.4s" repeatCount="indefinite"/>
-  </path>
 </svg>
