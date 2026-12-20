@@ -1009,7 +1009,15 @@ async function showNoteFromQuery(id: string | null) {
   runNotes.value = []
   activeRunIdx.value = 0
   if (!courseList.value.includes(exists.course)) addCourse(exists.course)
-  genState.value = 'done'
+  if (exists.status === 'done') {
+    genState.value = 'done'
+  } else {
+    // 失败 / 仍在后台生成的纪要按真实状态显示，不再误标“已完成”挂空面板
+    genState.value = 'stopped'
+    genError.value = exists.status === 'failed'
+      ? `生成失败：${exists.failReason || '材料处理未成功'}`
+      : '该纪要仍在后台生成中，完成后会自动出现在「我的纪要」'
+  }
   themeShown.value = exists.theme
   headersShown.value = ['points', 'definitions', 'emphasized']
   for (const k of Object.keys(itemsShown)) itemsShown[k] = 999
@@ -1068,10 +1076,11 @@ async function restoreSession() {
   activeRunIdx.value = Math.min(Math.max(run.activeIdx, 0), run.items.length - 1)
   const processing = run.items.filter((x) => x.status === 'processing')
   // 快照里存了收尾态（stopped / done）按快照恢复，失败 / 停止后刷新不再误显“已完成”；
-  // 运行中刷新的快照没有收尾态，按“是否仍有 processing”推断续看
+  // 旧版快照没有收尾态：仍有 processing → 已停止；没有已完成的份 → 全是失败的也是已停止
   genState.value = run.state === 'stopped' || run.state === 'done'
     ? run.state
-    : processing.length ? 'stopped' : 'done'
+    : processing.length ? 'stopped'
+      : run.items.some((x) => x.status === 'done') ? 'done' : 'stopped'
   if (processing.length) pollExtras(processing) // 刷新时仍在生成的份：续上后台补拉，完成后自动收敛
   void showRunNote(activeRunIdx.value)
 }
