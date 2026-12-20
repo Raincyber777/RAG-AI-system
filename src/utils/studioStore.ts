@@ -122,28 +122,29 @@ export async function loadQueue(uid: number | string): Promise<PersistFile[]> {
 // ---------- 本次生成的纪要清单 ----------
 
 /** 保存本次生成的多份纪要快照；items 为空即清除记录 */
-export function saveRun(uid: number | string, items: PersistRunItem[], activeIdx: number): void {
+export function saveRun(uid: number | string, items: PersistRunItem[], activeIdx: number, state?: string): void {
   const key = RUN_PREFIX + uid
   try {
     if (!items.length) {
       localStorage.removeItem(key)
       return
     }
-    localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), items, activeIdx }))
+    localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), items, activeIdx, state }))
   } catch {
     /* 存储不可用 / 配额：放弃 */
   }
 }
 
-export function loadRun(uid: number | string): { items: PersistRunItem[]; activeIdx: number } | null {
+export function loadRun(uid: number | string): { items: PersistRunItem[]; activeIdx: number; state?: string } | null {
   try {
     const raw = localStorage.getItem(RUN_PREFIX + uid)
     if (!raw) return null
-    const rec = JSON.parse(raw) as { items?: PersistRunItem[]; activeIdx?: number }
+    const rec = JSON.parse(raw) as { items?: PersistRunItem[]; activeIdx?: number; state?: string }
     if (!Array.isArray(rec.items) || !rec.items.length) return null
     return {
       items: rec.items.filter((x) => x && typeof x.id === 'string' && typeof x.title === 'string'),
       activeIdx: typeof rec.activeIdx === 'number' ? rec.activeIdx : 0,
+      state: typeof rec.state === 'string' ? rec.state : undefined,
     }
   } catch {
     return null

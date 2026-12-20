@@ -98,15 +98,22 @@ function effCourse(f: InputFile) {
 
 // ---------- 主题历史回填：已生成纪要的主题（连带课程）+ 本次已填主题，输入框聚焦 / 输入时下拉展示 ----------
 const themeHistory = computed(() => {
+  // 历史回填只收“填写过”的主题：失败纪要的标题是上传时自动带入的不算；
+  // 当前正在设置的材料（含其同名纪要）也不能出现在自己的下拉里
+  const sel = selectedFile.value
+  const selTheme = sel?.theme?.trim() || ''
   const seen = new Set<string>()
   const out: { theme: string; course: string }[] = []
   for (const n of classNotes.value) {
+    if (n.status === 'failed') continue
     const t = n.title.trim()
     if (!t || seen.has(t)) continue
+    if (sel && t === selTheme) continue
     seen.add(t)
     out.push({ theme: t, course: n.course })
   }
   for (const f of inputFiles.value) {
+    if (f === sel) continue
     const t = f.theme?.trim()
     if (!t || seen.has(t)) continue
     seen.add(t)
@@ -1036,7 +1043,7 @@ watch(
     const uid = persistUid.value
     if (uid == null) return
     if (state === 'idle' || !items.length) saveRun(uid, [], 0)
-    else saveRun(uid, items, idx)
+    else saveRun(uid, items, idx, state)
   },
   { deep: true },
 )
@@ -1060,7 +1067,11 @@ async function restoreSession() {
   runNotes.value = run.items
   activeRunIdx.value = Math.min(Math.max(run.activeIdx, 0), run.items.length - 1)
   const processing = run.items.filter((x) => x.status === 'processing')
-  genState.value = processing.length ? 'stopped' : 'done'
+  // 快照里存了收尾态（stopped / done）按快照恢复，失败 / 停止后刷新不再误显“已完成”；
+  // 运行中刷新的快照没有收尾态，按“是否仍有 processing”推断续看
+  genState.value = run.state === 'stopped' || run.state === 'done'
+    ? run.state
+    : processing.length ? 'stopped' : 'done'
   if (processing.length) pollExtras(processing) // 刷新时仍在生成的份：续上后台补拉，完成后自动收敛
   void showRunNote(activeRunIdx.value)
 }

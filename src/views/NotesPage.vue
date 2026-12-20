@@ -11,6 +11,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import AppSelect from '@/components/AppSelect.vue'
 import { classNotes, removeClassNote, updateNote, activeCourses, ensureNotesLoaded, noteFromApi } from '@/store/study'
 import { notesApi } from '@/api'
+import { ApiError } from '@/api/http'
 import type { ClassNote } from '@/mock/data'
 import { buildNoteMarkdown, downloadText } from '@/utils/exportNote'
 
@@ -201,8 +202,9 @@ async function confirmDelete() {
   try {
     await notesApi.remove(t.id)
     removeClassNote(t.id)
-  } catch {
-    flashTip('删除失败，请确认后端已启动')
+  } catch (e) {
+    // 后端业务拒绝（如评审演示账号的删除闸门 403）透传后端文案，别再误报“后端未启动”
+    flashTip(e instanceof ApiError ? e.message : '删除失败，请确认网络后重试')
   }
 }
 
@@ -212,9 +214,9 @@ async function retryNote(n: ClassNote) {
   try {
     const apiNote = await notesApi.reprocess(n.id)
     updateNote(n.id, noteFromApi(apiNote))
-  } catch {
+  } catch (e) {
     updateNote(n.id, { status: 'failed' })
-    flashTip('重新处理失败，请确认后端已启动')
+    flashTip(e instanceof ApiError ? e.message : '重新处理失败，请确认网络后重试')
   }
 }
 </script>
