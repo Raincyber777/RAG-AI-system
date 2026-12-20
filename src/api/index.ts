@@ -229,7 +229,6 @@ export async function streamAsk(
   images?: File[],
   docs?: File[],
   signal?: AbortSignal,
-  onTrace?: (data: Record<string, unknown>) => void,
 ): Promise<ApiQaRecord | null> {
   let res: Response
   try {
@@ -297,7 +296,7 @@ export async function streamAsk(
         else if (name === 'replace' && typeof payload.text === 'string') buf.text = payload.text
         else if (name === 'status' && typeof payload.stage === 'string') {
           if (onStatus) onStatus(payload.stage, payload.round)
-          onTrace?.(payload) // 思考过程可视化：原始阶段帧（含检索得分等）交给页面渲染轨迹
+          // 阶段帧（路由 / 检索得分 / 校验等）仅驱动上方等待提示，不再渲染“AI 思考过程”轨迹
         }
         else if (name === 'done') return payload as ApiQaRecord
         else if (name === 'blocked') {

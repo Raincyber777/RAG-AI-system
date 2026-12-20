@@ -325,10 +325,6 @@ const openCitations = reactive<Record<string, boolean>>({})
 function toggleCitation(id: string) {
   openCitations[id] = !openCitations[id]
 }
-const openTraces = reactive<Record<string, boolean | undefined>>({})
-function toggleTrace(id: string) {
-  openTraces[id] = openTraces[id] === false ? undefined : false
-}
 
 // 消息操作回滚弹窗 UI（数据在引擎）
 function cancelRollback() {
@@ -517,26 +513,6 @@ void demo
                   </Transition>
                 </div>
                 <div v-else class="ai-bubble" v-html="renderAnswer(msg.content)"></div>
-
-                <!-- 校验 / 修正进度：正文已上屏但流水线仍在跑，小字提示避免「像卡住」 -->
-                <div v-if="msg.content && (viewStage === 'validating' || viewStage === 'refining') && msg.id === viewStreamingId" class="stream-chip">
-                  <AppIcon :name="STAGE_ICON[viewStage]" :size="12" />
-                  {{ stageText(viewStage) }}…
-                </div>
-
-                <!-- AI 思考过程：status 帧轨迹（路由 / 检索得分 / 证据审阅 / 引用校验），可解释性可视化 -->
-                <div v-if="msg.trace?.length" class="cite-panel trace-panel">
-                  <button class="cite-toggle" @click="toggleTrace(msg.id)">
-                    <AppIcon name="spark" :size="14" />
-                    AI 思考过程
-                    <AppIcon name="chevron-down" :size="13" :style="{ transform: openTraces[msg.id] === false ? 'rotate(-180deg)' : '' }" />
-                  </button>
-                  <div v-if="openTraces[msg.id] !== false" class="trace-list">
-                    <div v-for="(line, i) in msg.trace" :key="i" class="trace-line">
-                      <span class="trace-no">{{ i + 1 }}</span>{{ line }}
-                    </div>
-                  </div>
-                </div>
 
                 <!-- 问答内 AI 生成文件：千问/豆包式下载卡片 -->
                 <div v-if="msg.file" class="file-card">
@@ -947,10 +923,6 @@ void demo
 
 /* ---------- 引用溯源 ---------- */
 .cite-panel { margin-top: 10px; }
-.trace-panel { margin-top: 8px; }
-.trace-list { display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; background: var(--bg-soft, #f8fafc); border-radius: 10px; margin-top: 8px; }
-.trace-line { font-size: 12px; color: var(--ink-2, #4b5563); line-height: 1.5; display: flex; gap: 8px; align-items: baseline; }
-.trace-no { flex-shrink: 0; width: 18px; height: 18px; border-radius: 50%; background: var(--brand-soft, #ede9fe); color: var(--brand, var(--accent)); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 .cite-toggle {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12.5px; font-weight: 600; color: var(--slate);

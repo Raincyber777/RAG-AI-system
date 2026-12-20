@@ -51,7 +51,6 @@ export interface AskTask {
   stageCycle: number | null
   backendStage: boolean
   refineRound: number
-  trace: string[]
   reveal: number
   lastMoveAt: number
   timer: number | null
@@ -482,32 +481,14 @@ export function renderContent(text: string) {
 
 const SOURCE_MARK = '—— 来源说明 ——'
 export function renderAnswer(text: string) {
-  const i = text.indexOf(SOURCE_MARK)
-  if (i < 0) return renderContent(text)
-  const body = renderContent(text.slice(0, i).replace(/\n+$/, ''))
-  const src = renderContent(text.slice(i + SOURCE_MARK.length).replace(/^\n+/, ''))
+  // 模型偶尔会在答案尾部自述“未能完成全部来源校验，仅供参考”等过程性注记——
+  // 校验属于答案生成前的内部环节，按产品口径不在回答中呈现
+  const cleaned = text.replace(/（注：[^）]*(?:来源校验|仅供参考)[^）]*）\n?/g, '')
+  const i = cleaned.indexOf(SOURCE_MARK)
+  if (i < 0) return renderContent(cleaned)
+  const body = renderContent(cleaned.slice(0, i).replace(/\n+$/, ''))
+  const src = renderContent(cleaned.slice(i + SOURCE_MARK.length).replace(/^\n+/, ''))
   return `${body}<div class="src-note"><div class="src-note-title">来源说明</div>${src}</div>`
-}
-
-export function traceLine(data: Record<string, unknown>): string | null {
-  const stage = String(data.stage ?? '')
-  const round = Number(data.round ?? 0)
-  switch (stage) {
-    case 'routing': return '路由判定：选择问答链路'
-    case 'reasoning': return round > 1 ? `第 ${round} 轮推理与工具调用` : '开始推理，决定检索策略'
-    case 'retrieving': return '检索课堂纪要片段…'
-    case 'retrieved': {
-      const scores = Array.isArray(data.scores) ? (data.scores as number[]).map((s) => s.toFixed(2)).join(' / ') : ''
-      return `检索回执：候选片段相似度 ${scores || '无'}${scores ? '（≥0.42 强相关）' : ''}`
-    }
-    case 'searching': return '课堂资料不足，联网补充检索'
-    case 'reviewing': return `证据审阅：保留 ${data.kept ?? 0} 条可引用来源`
-    case 'validating': return '引用与来源强制校验'
-    case 'generating': return '正在生成文件…'
-    case 'analyzing': return '读取错题本与画像数据'
-    case 'planning': return `编排 ${data.days ?? ''} 天学习计划`
-    default: return null
-  }
 }
 
 export async function downloadMsgFile(id: number, name: string) {
@@ -570,13 +551,6 @@ function onTaskStatus(t: AskTask, stage: string, round?: number) {
     : (round ?? 1) > 1 ? 'refining' : 'thinking'
 }
 
-function onTaskTrace(t: AskTask, data: Record<string, unknown>) {
-  const line = traceLine(data)
-  if (!line) return
-  t.trace.push(line)
-  if (t.msg) t.msg.trace = t.trace
-}
-
 function buildReply() {
   const note = activeNote.value
   if (!note) return demoReply
@@ -625,7 +599,6 @@ export function askQuestion(
     stageCycle: null,
     backendStage: false,
     refineRound: 0,
-    trace: [],
     reveal: 0,
     lastMoveAt: Date.now(),
     timer: null,
@@ -635,8 +608,7 @@ export function askQuestion(
   requestScroll()
   if (isGuest.value) return
   t.promise = streamAsk(noteId ?? activeSession.value?.noteId ?? null, text, t.buf, useSid || undefined,
-      (stage, round) => onTaskStatus(t, stage, round), images, docs, t.abort.signal,
-      (data) => onTaskTrace(t, data))
+      (stage, round) => onTaskStatus(t, stage, round), images, docs, t.abort.signal)
     .then((record) => {
       t.buf.record = record
       return record
@@ -658,7 +630,6 @@ function startStream(t: AskTask) {
     time: now(),
   })
   t.msg = msg
-  if (t.trace.length) msg.trace = t.trace
   messagesFor(t.sid).push(msg)
   requestScroll()
 
