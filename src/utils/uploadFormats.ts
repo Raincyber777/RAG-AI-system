@@ -60,8 +60,14 @@ export const UPLOAD_MAX_MB: Record<UploadKind, number> = {
  * 打包文件夹时只收这些格式，其余文件（音视频 / 图片 / 可执行等）不参与合并生成 */
 export const ZIP_DOC_EXTS = ['txt', 'md', 'markdown', 'pdf', 'docx', 'pptx', 'ppsx', 'xlsx', 'csv']
 
-/** zip 内单文件解压上限（对齐后端 ZIP_INNER_MAX） */
+/** zip / 文件夹内可解析的音频与图片扩展名（对齐后端 _read_zip：音频走 ASR 转写、图片走 qwen-vl 识别） */
+export const ZIP_AUDIO_EXTS = ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac', 'amr', 'wma']
+export const ZIP_IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'bmp']
+export const ZIP_PARSEABLE_EXTS = [...ZIP_DOC_EXTS, ...ZIP_AUDIO_EXTS, ...ZIP_IMAGE_EXTS]
+
+/** zip 内单文件解压上限：文档 / 图片 20MB（对齐 ZIP_INNER_MAX），音频 200MB（长课堂录音量级，对齐 ZIP_AUDIO_MAX） */
 export const ZIP_INNER_MAX_MB = 20
+export const ZIP_AUDIO_MAX_MB = 200
 
 /** 按扩展名识别格式类别；不在支持列表内返回 null（扩展名即规则，与 accept 完全一致） */
 export function detectUploadKind(name: string): UploadKind | null {

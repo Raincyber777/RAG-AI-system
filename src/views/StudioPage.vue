@@ -27,8 +27,12 @@ import {
   UPLOAD_EXTS,
   UPLOAD_KIND_META,
   UPLOAD_MAX_MB,
+  ZIP_AUDIO_EXTS,
+  ZIP_AUDIO_MAX_MB,
   ZIP_DOC_EXTS,
+  ZIP_IMAGE_EXTS,
   ZIP_INNER_MAX_MB,
+  ZIP_PARSEABLE_EXTS,
   detectUploadKind,
   uploadAcceptAttr,
   formatFileSize,
@@ -259,7 +263,7 @@ function onDirChange(e: Event) {
   input.value = ''
   for (const [name, items] of groups) void addFolderCard(name, items)
 }
-/** 文件夹 → zip 材料：只收后端可解析的文档格式（ZIP_DOC_EXTS），垃圾文件 / 超限文件跳过并计数 */
+/** 文件夹 → zip 材料：收后端可解析的全部格式（文档 / 音频 / 图片，对齐 _read_zip），垃圾文件 / 超限文件跳过并计数 */
 async function addFolderCard(folderName: string, items: { file: File; path?: string }[]) {
   if (inputFiles.value.length >= MAX_FILES) {
     flashZoneTip(`最多同时上传 ${MAX_FILES} 个材料，文件夹未添加`)
@@ -277,11 +281,12 @@ async function addFolderCard(folderName: string, items: { file: File; path?: str
     const f = it.file
     if (f.name.startsWith('~$') || f.name.startsWith('.') || ['thumbs.db', 'desktop.ini'].includes(f.name.toLowerCase())) continue
     const ext = (f.name.split('.').pop() || '').toLowerCase()
-    if (!ZIP_DOC_EXTS.includes(ext)) {
+    if (!ZIP_PARSEABLE_EXTS.includes(ext)) {
       skipped++
       continue
     }
-    if (f.size > ZIP_INNER_MAX_MB * 1024 * 1024) {
+    const maxMB = ZIP_AUDIO_EXTS.includes(ext) ? ZIP_AUDIO_MAX_MB : ZIP_INNER_MAX_MB
+    if (f.size > maxMB * 1024 * 1024) {
       skipped++
       continue
     }
@@ -289,7 +294,7 @@ async function addFolderCard(folderName: string, items: { file: File; path?: str
     docCount++
   }
   if (!docCount) {
-    flashZoneTip(`「${folderName}」里没有可解析的文档（支持 ${ZIP_DOC_EXTS.join(' / ')}），未添加`)
+    flashZoneTip(`「${folderName}」里没有可生成纪要的内容（支持 文档 pdf / word / ppt / excel / 文本、音频 mp3 / wav / m4a、图片 png / jpg），未添加`)
     return
   }
   const blob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' })
@@ -458,7 +463,7 @@ const startHint = computed(() => {
 })
 
 // ---------- Agent 步骤时间线 ----------
-type StepStatus = 'pending' | 'running' | 'done'
+type StepStatus = 'pending' | 'running' | 'done' | 'failed'
 interface AgentStep {
   key: string
   label: string
@@ -868,6 +873,7 @@ async function startGenerate() {
   if (genState.value !== 'running') return // 用户已停止 / 重置
   if (!okList.length) {
     clearAllTimers()
+    markRunningStepFailed()
     genState.value = 'stopped'
     genError.value = firstError instanceof ApiError ? firstError.message : '生成请求失败，请确认后端已启动'
     // 纪要命名全局唯一：重名时弹窗明确告知（后端 400 校验文案透传）
@@ -893,6 +899,8 @@ async function startGenerate() {
       pollCount++
       if (pollCount > 450) { // 约 30 分钟仍未完成（后端常驻 worker 继续跑，不再算失败）
         clearMainTimers() // 主流程停止；材料转入后台补拉继续收敛（pollExtras 不受 clearMainTimers 影响）
+        const pendingStep = steps.value.find((s) => s.status === 'running')
+        if (pendingStep) pendingStep.status = 'pending' // 转入后台：步骤不再转圈，也不算失败
         genState.value = 'stopped'
         genError.value = '生成时间较长，已转入后台继续生成，完成后会自动出现在「我的纪要」，无需重新处理'
         pollExtras([head]) // 主材料同样进入后台补拉：done / failed 都会同步进「我的纪要」
@@ -907,6 +915,7 @@ async function startGenerate() {
           tryBeginStreaming()
         } else if (n.status === 'failed') {
           clearMainTimers()
+          markRunningStepFailed()
           genState.value = 'stopped'
           syncRunNote(n)
           // 后端已写入面向用户的失败原因（如「未识别到语音内容」），有则优先展示
@@ -942,6 +951,12 @@ function stopGenerate() {
   for (const r of runNotes.value) {
     if (r.status === 'processing') cancelRunItem(r)
   }
+}
+
+/** 生成失败：把正在转圈的步骤直接标为失败（×），不让圈一直转 */
+function markRunningStepFailed() {
+  const s = steps.value.find((x) => x.status === 'running')
+  if (s) s.status = 'failed'
 }
 
 function resetAll() {
@@ -1075,14 +1090,21 @@ async function restoreSession() {
   runNotes.value = run.items
   activeRunIdx.value = Math.min(Math.max(run.activeIdx, 0), run.items.length - 1)
   const processing = run.items.filter((x) => x.status === 'processing')
-  // 快照里存了收尾态（stopped / done）按快照恢复，失败 / 停止后刷新不再误显“已完成”；
-  // 旧版快照没有收尾态：仍有 processing → 已停止；没有已完成的份 → 全是失败的也是已停止
-  genState.value = run.state === 'stopped' || run.state === 'done'
-    ? run.state
-    : processing.length ? 'stopped'
-      : run.items.some((x) => x.status === 'done') ? 'done' : 'stopped'
-  if (processing.length) pollExtras(processing) // 刷新时仍在生成的份：续上后台补拉，完成后自动收敛
-  void showRunNote(activeRunIdx.value)
+  // 快照收尾态优先；没有完成品（全失败 / 全停止 / 旧快照无收尾态且无 done）→ 回到初始空状态：
+  // 面板不挂“已停止”之类的标签（没生成过就呈现原来的样子），快照一并清掉，失败纪要仍在「我的纪要」可重新处理
+  if (processing.length) {
+    genState.value = 'stopped'
+    pollExtras(processing) // 刷新时仍在生成的份：续上后台补拉，完成后自动收敛
+  } else if (run.items.some((x) => x.status === 'done')) {
+    genState.value = 'done'
+    void showRunNote(activeRunIdx.value)
+  } else {
+    genState.value = 'idle'
+    genError.value = ''
+    saveRun(uid, [], 0)
+    runNotes.value = []
+    activeRunIdx.value = 0
+  }
 }
 
 onMounted(() => {
@@ -1162,7 +1184,7 @@ onBeforeUnmount(() => {
             <div v-else class="upload-text">已达 {{ MAX_FILES }} 个材料上限，可先移除部分再上传</div>
             <!-- 多文件上传提示徽章：呼吸光晕突出「可批量」，空态与未满时展示 -->
             <div v-if="inputFiles.length < MAX_FILES" class="multi-badge">
-              <AppIcon name="layers" :size="13" /> 支持批量：多选 / 文件夹 / zip 压缩包（文件夹与 zip 内多份文档合并成一份纪要），按队列顺序依次生成（最多 {{ MAX_FILES }} 个材料）
+              <AppIcon name="layers" :size="13" /> 支持批量：多选 / 文件夹 / zip 压缩包（文件夹与 zip 内多份文件——文档、录音、课件图片——合并成一份纪要），按队列顺序依次生成（最多 {{ MAX_FILES }} 个材料）
             </div>
             <div class="kind-hints">
               <span class="kind-hint"><AppIcon name="headphones" :size="13" /> 音频 mp3 / wav / m4a 等</span>
@@ -1170,7 +1192,7 @@ onBeforeUnmount(() => {
               <span class="kind-hint"><AppIcon name="film" :size="13" /> 视频 mp4 / mov / mkv 等</span>
               <span class="kind-hint"><AppIcon name="layers" :size="13" /> PPT ppt / pptx</span>
               <span class="kind-hint"><AppIcon name="file" :size="13" /> 文档 pdf / word / excel 等</span>
-              <span class="kind-hint"><AppIcon name="folder" :size="13" /> 文件夹 / zip 压缩包（多份文档合并成一份纪要）</span>
+              <span class="kind-hint"><AppIcon name="folder" :size="13" /> 文件夹 / zip 压缩包（多份文件合并成一份纪要）</span>
             </div>
             <input ref="fileInput" type="file" multiple hidden :accept="uploadAcceptAttr" @change="onFileChange" />
             <input ref="dirInput" type="file" multiple hidden @change="onDirChange" />
@@ -1221,7 +1243,7 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
                 <div class="file-name ellipsis" :title="f.name">{{ f.name }}</div>
-                <div class="file-meta">{{ f.folderCount ? `文件夹 · ${f.folderCount} 份文档` : KIND_META[f.kind].label }} · {{ f.size }}</div>
+                <div class="file-meta">{{ f.folderCount ? `文件夹 · ${f.folderCount} 份材料` : KIND_META[f.kind].label }} · {{ f.size }}</div>
                 <div v-if="f.theme || f.course" class="file-assign ellipsis" :title="[f.theme, f.course].filter(Boolean).join(' · ')">
                   {{ [f.theme, f.course].filter(Boolean).join(' · ') }}
                 </div>
@@ -1329,6 +1351,7 @@ onBeforeUnmount(() => {
               <div class="step-rail">
                 <div class="step-dot">
                   <AppIcon v-if="s.status === 'done'" name="check" :size="13" />
+                  <AppIcon v-else-if="s.status === 'failed'" name="x" :size="13" />
                   <span v-else-if="s.status === 'running'" class="spinner" style="width:14px;height:14px;border-width:2px"></span>
                   <template v-else>{{ i + 1 }}</template>
                 </div>
@@ -1344,11 +1367,6 @@ onBeforeUnmount(() => {
               </div>
             </li>
           </ol>
-          <p v-if="genState === 'stopped'" class="stopped-tip">
-            {{ runNotes.some((r) => r.status === 'processing')
-              ? '刷新未丢失进度：仍在后台生成的纪要完成后会自动更新到上面的切换条。'
-              : '已中断生成：未完成的材料已停止处理、不再占用后台队列，已完成的步骤会保留，可回到左侧重新开始。' }}
-          </p>
         </div>
         <div class="card note-panel">
           <div class="note-head">
@@ -1806,6 +1824,7 @@ onBeforeUnmount(() => {
 }
 .step.running .step-dot { background: var(--tint-yellow); border-color: var(--brand-yellow); color: var(--ink); }
 .step.done .step-dot { background: var(--tint-mint); border-color: var(--brand-green); color: var(--brand-green); }
+.step.failed .step-dot { background: var(--tint-red, #fdecec); border-color: var(--error, #e5484d); color: var(--error, #e5484d); }
 .step-line { flex: 1; width: 2px; min-height: 16px; background: var(--hairline-strong); margin: 4px 0; }
 .step.done .step-line { background: var(--brand-green); opacity: 0.4; }
 .step-body { flex: 1; padding-bottom: 16px; min-width: 0; }
@@ -1891,7 +1910,6 @@ onBeforeUnmount(() => {
   flex-shrink: 0; font-size: 11px; color: var(--brand-purple-800);
   background: var(--tint-lavender); border-radius: var(--radius-sm); padding: 1px 6px;
 }
-.stopped-tip { margin-top: 10px; font-size: 12.5px; color: var(--error); }
 .btn-del { background: var(--error); color: var(--on-primary); }
 .btn-del:hover { background: #b42318; }
 
