@@ -301,6 +301,10 @@ function guestDrop(e: DragEvent) {
   display: flex; align-items: center; gap: 10px; height: 60px; flex-shrink: 0;
   padding: 0 22px; cursor: pointer;
 }
+/* 收起态品牌 Logo 与下方导航图标列对齐（图标中心 x≈33px，logo 从 22px 起排会偏右 5px）；展开后复位与文字对齐 */
+.rail-brand :deep(.brand-logo) { margin-left: -5px; transition: margin-left 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+.rail:hover .rail-brand :deep(.brand-logo),
+.rail.open .rail-brand :deep(.brand-logo) { margin-left: 0; }
 .rail-brand-name { font-size: 14.5px; font-weight: 600; color: var(--text-primary); white-space: nowrap; opacity: 0; transition: opacity 0.2s ease 0.08s; }
 .rail:hover .rail-brand-name, .rail.open .rail-brand-name { opacity: 1; }
 .rail-nav { flex: 1; padding: 6px 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; overflow-x: hidden; }

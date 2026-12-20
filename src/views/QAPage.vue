@@ -9,7 +9,7 @@ import { ref, reactive, nextTick, computed, watch, onMounted, onBeforeUnmount, o
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
-import SparkMark from '@/components/SparkMark.vue'
+import BrandLogo from '@/components/BrandLogo.vue'
 import { classNotes, ensureNotesLoaded } from '@/store/study'
 import { currentUser, isGuest, membershipModalOpen } from '@/store/auth'
 import * as engine from '@/store/qaChat'
@@ -454,8 +454,8 @@ void demo
         <div ref="messagesEl" class="messages" @scroll.passive="onMessagesScroll">
           <!-- 空状态 -->
           <div v-if="!activeMessages.length" class="welcome fade-in">
-            <!-- 欢迎标：logo 同款四角星（白紫渐变流动 + 边缘水晶扫光） -->
-            <div class="welcome-logo"><SparkMark :size="36" /></div>
+            <!-- 欢迎标：品牌立体书 Logo（主题感知） -->
+            <BrandLogo class="welcome-logo" :size="52" variant="simple" />
             <h2 class="h2">{{ hasNotes ? '针对课堂内容，想问点什么？' : '有问题，尽管问' }}</h2>
             <p class="text-md muted">{{ hasNotes ? '回答基于课堂纪要、转写稿与板书生成，每句话都能溯源到录音时间点或图片。' : '还没上传课堂资料也没关系：回答结合全网资料生成，并标注来源与依据。' }}</p>
             <div class="sug-head">
@@ -874,9 +874,7 @@ void demo
 .messages::-webkit-scrollbar-thumb:hover { background: var(--steel); }
 .welcome { max-width: 560px; margin: 8vh auto 0; text-align: center; }
 .welcome-logo {
-  width: 60px; height: 60px; border-radius: 18px; margin: 0 auto 18px;
-  background: var(--brand-navy); color: var(--brand-yellow);
-  display: flex; align-items: center; justify-content: center;
+  display: block; margin: 0 auto 14px;
 }
 .sug-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 26px; }
 .sug-card {

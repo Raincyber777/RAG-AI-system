@@ -7,7 +7,7 @@
 import { ref, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '@/components/AppIcon.vue'
-import LogoMark from '@/components/LogoMark.vue'
+import BrandLogo from '@/components/BrandLogo.vue'
 import PolicyModal from '@/components/PolicyModal.vue'
 import { PRIVACY_POLICY, USER_AGREEMENT, type PolicyDoc } from '@/content/policies'
 import {
@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
         <button class="auth-x" aria-label="关闭弹窗" @click="closeAuth"><AppIcon name="x" :size="15" /></button>
 
         <div class="auth-brand">
-          <LogoMark :size="26" />
+          <BrandLogo :size="26" variant="simple" />
           <span class="auth-brand-name">智学纪要</span>
         </div>
 
