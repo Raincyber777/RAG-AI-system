@@ -10,6 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import PolicyModal from '@/components/PolicyModal.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import CanvasCaptcha from '@/components/CanvasCaptcha.vue'
+import BrandLogo from '@/components/BrandLogo.vue'
 import { NAV_NODES, type NebulaNode } from '@/config/nebulaNav'
 import { easeInOutCubic } from '@/composables/useNebulaNav'
 import { registerNebulaHandlers, getNebula } from '@/state/nebulaService'
@@ -633,7 +634,8 @@ onBeforeUnmount(() => {
       <h1 ref="heroEl" class="hero-anim a1">
         <span class="text-wrap">
           <span class="text-cn">智学纪要</span>
-          <span class="text-en" aria-hidden="true">ZXJY</span>
+          <!-- 悬停交叉过渡：Logo 从中心渐显（主题感知，白天银蓝 / 夜晚银白） -->
+          <BrandLogo class="hero-logo" aria-hidden="true" />
         </span>
       </h1>
       <p class="hero-sub hero-anim a2">多模态课堂知识助手</p>
@@ -1048,29 +1050,22 @@ onBeforeUnmount(() => {
   text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.4), 0 0 60px rgba(255, 255, 255, 0.08);
 }
 .text-wrap { position: relative; display: inline-block; min-width: 8em; }
-.text-cn, .text-en {
+.text-cn {
   display: inline-block;
-  transition: opacity 0.5s cubic-bezier(0.4, 0, 0.2, 1), transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1), transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .text-cn { color: var(--pg-hero); }
-.text-en {
-  position: absolute; inset: 0;
-  font-family: 'Orbitron', 'YouSheBiaoTiHei', sans-serif; font-weight: 900; letter-spacing: 0.08em;
-  background: linear-gradient(100deg, var(--accent) 0%, #5b82e8 20%, #bcd0ff 45%, var(--accent) 55%, var(--accent) 100%);
-  background-size: 250% auto;
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 0 20px color-mix(in srgb, var(--accent) 30%, transparent)) !important;
-  opacity: 0;
-  transform: translateZ(0) translateY(20px) scale(0.9);
+/* 悬停时品牌 Logo 从中心渐显：绝对定位居中，中心位置与视觉尺寸稳定，无布局位移 */
+.hero-logo {
+  position: absolute; left: 50%; top: 50%; pointer-events: none;
+  width: clamp(84px, 7.5vw, 106px); height: auto;
+  opacity: 0; transform: translate(-50%, -50%) scale(0.86);
+  transition: opacity 0.55s cubic-bezier(0.4, 0, 0.2, 1), transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .hero-title.hovered .text-cn { opacity: 0; transform: translateY(-20px) scale(0.9); }
-.hero-title.hovered .text-en {
-  opacity: 1; transform: translateZ(0) translateY(0) scale(1);
-  animation: hero-shine 1.6s linear infinite;
-}
-@keyframes hero-shine {
-  to { background-position: 250% center; }
+.hero-title.hovered .hero-logo { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+@media (prefers-reduced-motion: reduce) {
+  .hero-logo, .text-cn { transition-duration: 0.15s; }
 }
 .hero-sub {
   font-size: clamp(18px, 1.8vw, 25px); letter-spacing: 0.32em; margin: 30px 0 0 0.32em;

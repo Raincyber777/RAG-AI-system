@@ -15,7 +15,7 @@ import GuestHintModal from '@/components/GuestHintModal.vue'
 import { userProfile } from '@/store/study'
 import { isGuest, role, logout as authLogout, showGuestHint, buildAdminSsoUrl, membershipModalOpen } from '@/store/auth'
 import { refreshUnread, unreadCount } from '@/store/notice'
-import LogoMark from '@/components/LogoMark.vue'
+import BrandLogo from '@/components/BrandLogo.vue'
 import FloatingChat from '@/components/FloatingChat.vue'
 import GlowDot from '@/components/GlowDot.vue'
 import { setScrollOffset } from '@/state/nebulaService'
@@ -158,7 +158,7 @@ function guestDrop(e: DragEvent) {
     <!-- 悬浮玻璃图标栏（hover 展开；移动端抽屉） -->
     <aside class="rail" :class="{ open: sidebarOpen }" data-guest-allow>
       <div class="rail-brand" @click="router.push('/studio')">
-        <LogoMark :size="24" />
+        <BrandLogo :size="32" variant="simple" />
         <span class="rail-brand-name">智学纪要</span>
       </div>
 
