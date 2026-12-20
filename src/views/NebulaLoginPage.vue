@@ -657,18 +657,18 @@ onBeforeUnmount(() => {
     </Transition>
 
     <div v-if="bubbleOpen" class="bubble-anchor" :class="{ 'with-mask': !!sectionBubble }" :style="{ left: bubblePos.left, top: bubblePos.top }">
-      <div v-if="sectionBubble" class="modal-mask"></div>
+      <div v-if="sectionBubble" class="pg-modal-mask"></div>
 
       <!-- 板块内容弹窗：产品功能 / 使用流程 / 常见问题（未登录可看） -->
-      <div v-if="sectionBubble" class="content-modal" :class="{ show: bubbleShown }">
-        <button class="modal-close" type="button" aria-label="关闭" @click="closeBubble()">×</button>
-        <h3 class="modal-title">{{ sectionMeta[sectionBubble]?.title }}</h3>
-        <p class="modal-guide">{{ sectionMeta[sectionBubble]?.sub }}</p>
+      <div v-if="sectionBubble" class="pg-content-modal" :class="{ show: bubbleShown }">
+        <button class="pg-modal-close" type="button" aria-label="关闭" @click="closeBubble()">×</button>
+        <h3 class="pg-modal-title">{{ sectionMeta[sectionBubble]?.title }}</h3>
+        <p class="pg-modal-guide">{{ sectionMeta[sectionBubble]?.sub }}</p>
 
         <!-- 产品功能：两列网格卡片 -->
-        <div v-if="sectionBubble === 'product'" class="feat-grid">
-          <div v-for="(f, i) in features" :key="f.title" class="feat-card" :style="{ '--i': i }">
-            <span class="feat-ico">
+        <div v-if="sectionBubble === 'product'" class="pg-feat-grid">
+          <div v-for="(f, i) in features" :key="f.title" class="pg-feat-card" :style="{ '--i': i }">
+            <span class="pg-feat-ico">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path v-if="f.icon === 'upload'" d="M12 16V4m0 0l-4 4m4-4l4 4M4 17v2a1 1 0 001 1h14a1 1 0 001-1v-2" />
                 <path v-else-if="f.icon === 'layers'" d="M12 3l9 5-9 5-9-5 9-5zm-9 9l9 5 9-5m-18 5l9 5 9-5" />
@@ -676,30 +676,30 @@ onBeforeUnmount(() => {
                 <path v-else d="M17 3l4 4-11 11H6v-4L17 3z" />
               </svg>
             </span>
-            <div class="feat-name">{{ f.title }}</div>
-            <p class="feat-desc" v-html="arw(f.desc)"></p>
+            <div class="pg-feat-name">{{ f.title }}</div>
+            <p class="pg-feat-desc" v-html="arw(f.desc)"></p>
           </div>
         </div>
 
         <!-- 使用流程：序号徽章卡片 -->
-        <div v-else-if="sectionBubble === 'how'" class="step-cards">
-          <div v-for="(s, i) in steps" :key="s.title" class="step-card" :style="{ '--i': i }">
-            <div class="step-head">
-              <span class="step-badge">{{ i + 1 }}</span>
-              <span class="step-name">{{ s.title }}</span>
+        <div v-else-if="sectionBubble === 'how'" class="pg-step-cards">
+          <div v-for="(s, i) in steps" :key="s.title" class="pg-step-card" :style="{ '--i': i }">
+            <div class="pg-step-head">
+              <span class="pg-step-badge">{{ i + 1 }}</span>
+              <span class="pg-step-name">{{ s.title }}</span>
             </div>
-            <p class="step-desc" v-html="arw(s.desc)"></p>
+            <p class="pg-step-desc" v-html="arw(s.desc)"></p>
           </div>
         </div>
 
         <!-- 常见问题：手风琴 -->
-        <div v-else class="faq-acc">
-          <div v-for="(f, i) in faqs" :key="f.q" class="faq-item" :class="{ open: faqOpenIdx === i }" :style="{ '--i': i }">
-            <button class="faq-q" type="button" @click="faqOpenIdx = faqOpenIdx === i ? -1 : i">
-              <span class="faq-q-text">{{ f.q }}</span>
-              <span class="faq-plus"></span>
+        <div v-else class="pg-faq-acc">
+          <div v-for="(f, i) in faqs" :key="f.q" class="pg-faq-item" :class="{ open: faqOpenIdx === i }" :style="{ '--i': i }">
+            <button class="pg-faq-q" type="button" @click="faqOpenIdx = faqOpenIdx === i ? -1 : i">
+              <span class="pg-faq-q-text">{{ f.q }}</span>
+              <span class="pg-faq-plus"></span>
             </button>
-            <div class="faq-a"><p>{{ f.a }}</p></div>
+            <div class="pg-faq-a"><p>{{ f.a }}</p></div>
           </div>
         </div>
       </div>
@@ -1374,19 +1374,19 @@ onBeforeUnmount(() => {
 }
 
 /* ===== 板块内容弹窗（玻璃面板：浅色白玻璃 / 深空暗玻璃，变量驱动） ===== */
-.modal-mask {
+.pg-modal-mask {
   position: fixed; inset: 0; z-index: 49; pointer-events: none;
   background: rgba(23, 43, 77, 0.28); backdrop-filter: blur(4px);
   animation: mask-in 0.25s ease;
 }
-[data-theme='dark'] .modal-mask {
+[data-theme='dark'] .pg-modal-mask {
   background: rgba(0, 0, 0, 0.6);
 }
 @keyframes mask-in {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-.content-modal {
+.pg-content-modal {
   position: relative; z-index: 50;
   width: min(720px, 92vw); max-height: 80vh; overflow-y: auto; overscroll-behavior: contain;
   box-sizing: border-box; padding: 40px 48px;
@@ -1398,101 +1398,101 @@ onBeforeUnmount(() => {
   transform-origin: top left;
   transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.35s ease;
 }
-.content-modal.show { transform: translateY(0) scale(1); opacity: 1; }
-.content-modal::-webkit-scrollbar { width: 6px; }
-.content-modal::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 2px; }
-.content-modal::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 50%, transparent); }
-.content-modal::-webkit-scrollbar-track { background: transparent; }
+.pg-content-modal.show { transform: translateY(0) scale(1); opacity: 1; }
+.pg-content-modal::-webkit-scrollbar { width: 6px; }
+.pg-content-modal::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 30%, transparent); border-radius: 2px; }
+.pg-content-modal::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 50%, transparent); }
+.pg-content-modal::-webkit-scrollbar-track { background: transparent; }
 
-.modal-close {
+.pg-modal-close {
   position: absolute; top: 18px; right: 18px; width: 28px; height: 28px; border-radius: 50%;
   border: none; background: var(--pg-soft); color: var(--text-secondary);
   font-size: 16px; line-height: 1; display: flex; align-items: center; justify-content: center;
   transition: all 0.3s ease;
 }
-.modal-close:hover { background: var(--accent-soft); color: var(--accent); transform: rotate(90deg); }
+.pg-modal-close:hover { background: var(--accent-soft); color: var(--accent); transform: rotate(90deg); }
 
-.modal-title {
+.pg-modal-title {
   font-size: 28px; font-weight: 700; color: var(--pg-hero); letter-spacing: 0.02em;
   margin: 0 0 4px; line-height: 1.3;
 }
-.modal-title::after {
+.pg-modal-title::after {
   content: ''; display: block; width: 48px; height: 3px; margin-top: 12px;
   background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 0%, transparent));
 }
-.modal-guide {
+.pg-modal-guide {
   font-size: 14px; color: var(--text-secondary); line-height: 1.7;
   margin: 20px 0 24px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--accent) 40%, transparent);
 }
-.content-modal p { color: var(--text-secondary); }
+.pg-content-modal p { color: var(--text-secondary); }
 
 /* 使用流程：序号徽章卡片 */
-.step-cards { margin-top: 8px; }
-.step-card {
+.pg-step-cards { margin-top: 8px; }
+.pg-step-card {
   background: var(--pg-soft); border: 1px solid var(--pg-line);
   border-radius: 12px; padding: 24px; margin-bottom: 16px;
   transition: all 0.3s ease;
 }
-.step-card:hover { border-color: color-mix(in srgb, var(--accent) 30%, transparent); transform: translateX(4px); }
-.step-head { display: flex; align-items: center; gap: 16px; }
-.step-badge {
+.pg-step-card:hover { border-color: color-mix(in srgb, var(--accent) 30%, transparent); transform: translateX(4px); }
+.pg-step-head { display: flex; align-items: center; gap: 16px; }
+.pg-step-badge {
   flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%;
   background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
   color: var(--accent); font-weight: 700; font-size: 15px;
   display: flex; align-items: center; justify-content: center;
 }
-.step-name { font-size: 18px; color: var(--pg-hero); font-weight: 600; }
-.step-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.8; margin: 12px 0 0; padding-left: 48px; }
-.step-desc :deep(.arw) { color: var(--accent); font-weight: 700; }
+.pg-step-name { font-size: 18px; color: var(--pg-hero); font-weight: 600; }
+.pg-step-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.8; margin: 12px 0 0; padding-left: 48px; }
+.pg-step-desc :deep(.arw) { color: var(--accent); font-weight: 700; }
 
 /* 产品功能：两列网格卡片 */
-.feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 8px; }
+.pg-feat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 8px; }
 @media (max-width: 600px) {
-  .feat-grid { grid-template-columns: 1fr; }
+  .pg-feat-grid { grid-template-columns: 1fr; }
 }
-.feat-card {
+.pg-feat-card {
   background: var(--pg-soft); border: 1px solid var(--pg-line);
   border-radius: 12px; padding: 20px; transition: all 0.3s ease;
 }
-.feat-card:hover {
+.pg-feat-card:hover {
   transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent) 40%, transparent);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 15%, transparent);
 }
-.feat-ico { display: inline-flex; margin-bottom: 12px; color: var(--accent); }
-.feat-ico svg { width: 24px; height: 24px; }
-.feat-name { font-size: 16px; color: var(--pg-hero); font-weight: 600; margin-bottom: 8px; }
-.feat-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.7; margin: 0; }
-.feat-desc :deep(.arw) { color: var(--accent); font-weight: 700; }
+.pg-feat-ico { display: inline-flex; margin-bottom: 12px; color: var(--accent); }
+.pg-feat-ico svg { width: 24px; height: 24px; }
+.pg-feat-name { font-size: 16px; color: var(--pg-hero); font-weight: 600; margin-bottom: 8px; }
+.pg-feat-desc { font-size: 13px; color: var(--text-secondary); line-height: 1.7; margin: 0; }
+.pg-feat-desc :deep(.arw) { color: var(--accent); font-weight: 700; }
 
 /* 常见问题：手风琴 */
-.faq-acc { margin-top: 8px; }
-.faq-item {
+.pg-faq-acc { margin-top: 8px; }
+.pg-faq-item {
   border: 1px solid var(--pg-line); border-radius: 10px;
   margin-bottom: 12px; overflow: hidden;
   transition: all 0.3s ease; background: var(--pg-soft);
 }
-.faq-item.open { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); }
-.faq-q {
+.pg-faq-item.open { border-color: color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); }
+.pg-faq-q {
   width: 100%; text-align: left; padding: 18px 20px; background: transparent; border: none;
   color: var(--text-primary); font-size: 15px; font-weight: 500;
   display: flex; justify-content: space-between; align-items: center; cursor: pointer;
 }
-.faq-plus { position: relative; width: 12px; height: 12px; flex-shrink: 0; }
-.faq-plus::before {
+.pg-faq-plus { position: relative; width: 12px; height: 12px; flex-shrink: 0; }
+.pg-faq-plus::before {
   content: ''; position: absolute; left: 0; top: 50%; width: 12px; height: 1.5px;
   background: var(--accent); transform: translateY(-50%); transition: all 0.3s ease;
 }
-.faq-plus::after {
+.pg-faq-plus::after {
   content: ''; position: absolute; left: 50%; top: 0; width: 1.5px; height: 12px;
   background: var(--accent); transform: translateX(-50%); transition: all 0.3s ease;
 }
-.faq-item.open .faq-plus::after { transform: translateX(-50%) rotate(90deg); opacity: 0; }
-.faq-a {
+.pg-faq-item.open .pg-faq-plus::after { transform: translateX(-50%) rotate(90deg); opacity: 0; }
+.pg-faq-a {
   max-height: 0; overflow: hidden;
   transition: max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.faq-item.open .faq-a { max-height: 300px; }
-.faq-a p {
+.pg-faq-item.open .pg-faq-a { max-height: 300px; }
+.pg-faq-a p {
   margin: 0 20px 18px; padding: 12px 16px;
   border-left: 2px solid color-mix(in srgb, var(--accent) 30%, transparent);
   background: var(--pg-soft); border-radius: 0 8px 8px 0;
@@ -1500,9 +1500,9 @@ onBeforeUnmount(() => {
 }
 
 /* 内容项 stagger 入场 */
-.content-modal.show .feat-card,
-.content-modal.show .step-card,
-.content-modal.show .faq-item {
+.pg-content-modal.show .pg-feat-card,
+.pg-content-modal.show .pg-step-card,
+.pg-content-modal.show .pg-faq-item {
   animation: modal-item-in 0.4s cubic-bezier(0.4, 0, 0.2, 1) backwards;
   animation-delay: calc(var(--i) * 0.05s);
 }
