@@ -30,6 +30,7 @@ export interface PersistRunItem {
   status: 'done' | 'processing' | 'failed'
   failReason?: string
   fileName?: string
+  fileId?: string
 }
 
 // ---------- IndexedDB 最小封装（单 objectStore 的 keyval） ----------

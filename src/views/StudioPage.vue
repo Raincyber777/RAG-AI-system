@@ -556,6 +556,7 @@ interface RunNoteItem {
   status: 'done' | 'processing' | 'failed'
   failReason?: string
   fileName?: string // 来源材料文件名：几份纪要主题相同时靠它区分
+  fileId?: string // 来源材料在队列中的 id：确认生成完毕时精确移除对应材料
 }
 const runNotes = ref<RunNoteItem[]>([])
 const activeRunIdx = ref(0)
@@ -820,6 +821,35 @@ async function confirmDiscard() {
   flashZoneTip('已丢弃该纪要，不会出现在「我的纪要」')
 }
 
+/** 确认生成完毕：纪要保留在「我的纪要」，工作台清空本次面板并只移除产生这份纪要的那份上传材料；
+ * 队列里其它未参与生成的材料原样保留，方便紧接着生成下一份 */
+function confirmNoteDone() {
+  const n = note.value
+  if (!n) return
+  const ri = runNotes.value.findIndex((x) => x.id === n.id)
+  const runItem = ri >= 0 ? runNotes.value[ri] : undefined
+  // 精确移除对应材料：优先按提交时登记的 fileId 配对，旧快照没有 fileId 时回退按文件名
+  const fi = runItem?.fileId
+    ? inputFiles.value.findIndex((f) => f.id === runItem.fileId)
+    : inputFiles.value.findIndex((f) => f.name === runItem?.fileName)
+  if (fi >= 0) {
+    const removed = inputFiles.value[fi]
+    inputFiles.value.splice(fi, 1)
+    if (selectedFile.value === removed) selectedFile.value = inputFiles.value[0] ?? null
+  }
+  if (ri >= 0) runNotes.value.splice(ri, 1)
+  extrasPendingIds.delete(n.id)
+  if (!runNotes.value.length) {
+    resetAll()
+    selectedFile.value = inputFiles.value[0] ?? null
+    ElMessage.success('已确认生成完毕，纪要保留在「我的纪要」，可以开始下一份了')
+  } else {
+    activeRunIdx.value = Math.min(activeRunIdx.value, runNotes.value.length - 1)
+    void showRunNote(activeRunIdx.value)
+    ElMessage.success('已确认这一份，队列里其余纪要仍可继续查看')
+  }
+}
+
 async function startGenerate() {
   if (!canStart.value) return
   // 上一轮仍处理中的份（停止前遗留 / 刷新恢复的现场）被新一轮替代：先取消释放串行流水线
@@ -862,7 +892,7 @@ async function startGenerate() {
       const n = await notesApi.create({ course: effCourse(f), title: effTheme(f), duration: '', replace: 'true' }, f.file)
       okList.push(n)
       // 逐份即时登记：中途停止时 runNotes 已含已提交的份，停止逻辑才能把它们全部取消
-      const item: RunNoteItem = { id: String(n.id), title: n.title, status: n.status, failReason: n.fail_reason, fileName: f.name }
+      const item: RunNoteItem = { id: String(n.id), title: n.title, status: n.status, failReason: n.fail_reason, fileName: f.name, fileId: f.id }
       runNotes.value.push(item)
       if (genState.value !== 'running') cancelRunItem(item) // 提交间隙被停止：这份立即取消
     } catch (e) {
@@ -1484,6 +1514,11 @@ onBeforeUnmount(() => {
             已存入「我的纪要」，知识片段 {{ note.chunkCount }} 条 · 关键帧 {{ note.keyframes }} 张
             <span v-if="extrasPending > 0"> · 其余 {{ extrasPending }} 个材料仍在后台生成，完成后可在「我的纪要」查看</span>
           </p>
+          <div v-if="genState === 'done' && note" class="confirm-row">
+            <button class="btn btn-secondary btn-sm" @click="confirmNoteDone">
+              <AppIcon name="check" :size="13" /> 确认生成完毕
+            </button>
+          </div>
         </div>
 
         <!-- 引用溯源卡片：仅录音引用可打开（定位转写原文），板书 / PPT 引用为纯文本标注 -->
@@ -1971,6 +2006,7 @@ button.cite-chip:hover { background: var(--primary); color: var(--on-primary); }
 @keyframes item-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .note-foot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hairline-soft); font-size: 12px; color: var(--stone); }
+.confirm-row { display: flex; justify-content: flex-end; margin-top: 10px; }
 
 /* 引用溯源卡片 */
 .source-card {
