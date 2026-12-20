@@ -414,7 +414,7 @@ async function retryNote(n: ClassNote) {
             <button class="btn btn-secondary btn-sm" @click="exportNote(viewTarget)"><AppIcon name="download" :size="13" /> 导出</button>
             <button class="btn btn-primary btn-sm" @click="goQA(viewTarget)"><AppIcon name="chat" :size="13" /> 去追问</button>
           </template>
-          <button class="btn btn-ghost btn-sm nm-foot-close" @click="viewTarget = null">关闭</button>
+          <button class="btn btn-secondary btn-sm nm-foot-close" @click="viewTarget = null">关闭</button>
         </div>
       </div>
     </div>
