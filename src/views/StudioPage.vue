@@ -7,6 +7,7 @@
  */
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount, onActivated, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 
 // 组件名固定：AppLayout 的 keep-alive include 依赖它，路由切走再回来保持生成现场
 defineOptions({ name: 'StudioPage' })
