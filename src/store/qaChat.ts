@@ -361,8 +361,12 @@ export function removeSession(s: QaSession) {
   const task = askTasks.get(s.id)
   if (task) stopTask(task)
   if (s.noteId) {
+    // 课内对话：后端会话 ref 即纪要 id，按 ref 软删（目录同步不会再找回）
     void qaApi.deleteSession(s.noteId).catch(() => {})
     if (route?.query.note === s.noteId) void routeReplace({ query: { ...route.query, note: undefined } })
+  } else {
+    // 自由对话：本地会话 id 就是后端 ref——漏调后端删除的话，目录同步（自愈）会把已删会话找回来
+    void qaApi.deleteSession(s.id).catch(() => {})
   }
   if (activeSessionId.value === s.id) {
     const first = qaSessions.value[0]
