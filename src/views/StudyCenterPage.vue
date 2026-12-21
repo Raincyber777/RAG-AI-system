@@ -836,7 +836,7 @@ onBeforeUnmount(() => {
 .field-hint { font-size: 12px; color: var(--ink-2, #6b7280); margin-top: 8px; }
 .field-hint.error { color: var(--danger, #dc2626); }
 
-/* EP 控件暗色适配：单环（默认白环 / 聚焦橙环），压制 EP 自带白底与双层框 */
+/* EP 控件适配：单环跟随主题（默认灰环 / hover 蓝环 / 聚焦蓝环），压制 EP 自带白底与多环叠加 */
 :deep(.el-select__wrapper),
 :deep(.el-input__wrapper),
 :deep(.el-date-editor.el-input__wrapper) {
@@ -848,7 +848,7 @@ onBeforeUnmount(() => {
   border: none !important;
   outline: none !important;
   border-radius: 10px;
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14) inset !important;
+  box-shadow: 0 0 0 1px var(--hairline-strong) inset !important;
 }
 :deep(.el-select__wrapper.is-focused),
 :deep(.el-select__wrapper.is-focused:hover),
@@ -858,7 +858,27 @@ onBeforeUnmount(() => {
 }
 :deep(.el-select__wrapper:hover:not(.is-focused)),
 :deep(.el-input__wrapper:hover:not(.is-focus)) {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28) inset !important;
+  box-shadow: 0 0 0 1px var(--steel) inset !important;
+}
+/* EP 新版选择器 / 数字步进器内嵌的输入层：一律去框去环——外层单环即唯一边框，消除双框 */
+:deep(.el-select .el-input__wrapper),
+:deep(.el-select .el-select__input),
+:deep(.el-input-number .el-input__wrapper),
+:deep(.el-select__wrapper.is-focused .el-select__input) {
+  box-shadow: none !important;
+  border: none !important;
+  outline: none !important;
+}
+/* 数字步进器 −/+ 按钮：白底上要看得清边界，hover 给蓝色反馈 */
+:deep(.el-input-number__decrease),
+:deep(.el-input-number__increase) {
+  background: var(--surface-soft) !important;
+  color: var(--steel) !important;
+}
+:deep(.el-input-number__decrease:hover),
+:deep(.el-input-number__increase:hover) {
+  color: var(--primary) !important;
+  background: var(--accent-soft) !important;
 }
 :deep(.el-input__inner) {
   color: var(--ink);
