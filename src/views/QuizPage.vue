@@ -189,6 +189,12 @@ function startGenerate() {
   })()
 }
 
+/** 「重新生成题目」：清掉同范围只补一批的守卫，强制真正调后端出新题（而不是旧池里重挑一遍） */
+function regenerateNow() {
+  generatedKeys.clear()
+  startGenerate()
+}
+
 function clearTimers() {
   if (progressTimer) {
     window.clearInterval(progressTimer)
@@ -218,8 +224,13 @@ const curQ = computed(() => questions.value[current.value])
 const submittedCount = computed(() => questions.value.filter((q) => !!graded[q.id]).length)
 const rightCount = computed(() => questions.value.filter((q) => graded[q.id]?.right === true).length)
 const wrongCount = computed(() => questions.value.filter((q) => graded[q.id]?.right === false).length)
-const pendingGradeCount = computed(() => questions.value.filter((q) => graded[q.id]?.right === null).length)
 const allGraded = computed(() => questions.value.length > 0 && questions.value.every((q) => !!graded[q.id]))
+const allAnswered = computed(() => questions.value.length > 0 && questions.value.every((q) => !!(answers[q.id] ?? '').trim()))
+/** 「提交全部答案」出现时机：多题会话且全部答完（单题只用「提交本题」，答完即批改） */
+const showSubmitAll = computed(() => {
+  if (questions.value.length <= 1 || allGraded.value) return false
+  return sessionMode.value === 'wrongbook' ? allAnswered.value : true
+})
 const accuracy = computed(() => {
   const total = rightCount.value + wrongCount.value
   return total ? Math.round((rightCount.value / total) * 100) : null
@@ -249,8 +260,12 @@ function checkAnswer(q: QuizQuestion, my: string): boolean {
   if (q.type === 'multi' || q.type === 'indefinite') return normLetters(my) === normLetters(q.answer)
   const norm = (s: string) => s.replace(/\s+/g, '').toLowerCase().replace(/₂/g, '2')
   const mine = norm(my)
-  if (mine === norm(q.answer)) return true
-  return (q.accept ?? []).some((a) => norm(a) === mine)
+  const truth = norm(q.answer)
+  if (mine === truth) return true
+  if ((q.accept ?? []).some((a) => norm(a) === mine)) return true
+  // 与后端 _is_correct 口径对齐：填空答案互相包含也算对（如“def” ↔ “def 关键字”），
+  // 避免前端判错入错题本、后端判对删记录——表现为错题本“存了又丢”
+  return !!mine && !!truth && (mine.includes(truth) || truth.includes(mine))
 }
 /** 写入批改结果；错题重练模式下答错即时入错题本，批改结果同步后端对账错题记录 */
 function applyGrade(q: QuizQuestion, right: boolean | null, my: string) {
@@ -270,11 +285,6 @@ function gradeOne(q: QuizQuestion) {
   if (!my) return
   applyGrade(q, q.type === 'short' ? null : checkAnswer(q, my), my)
 }
-function selfGrade(q: QuizQuestion, right: boolean) {
-  const g = graded[q.id]
-  if (!g || g.right !== null) return
-  applyGrade(q, right, g.my)
-}
 function submitAll() {
   for (const q of questions.value) {
     if (graded[q.id]) continue
@@ -292,7 +302,7 @@ function resultClass(q: QuizQuestion) {
 function resultText(q: QuizQuestion) {
   const g = graded[q.id]
   if (!g) return ''
-  if (g.right === null) return '待自评'
+  if (g.right === null) return '已提交，请对照参考答案'
   if (g.right === true) return '回答正确'
   return g.my ? '回答错误' : '未作答'
 }
@@ -381,8 +391,36 @@ const wFiltered = computed(() =>
 )
 const wCourseOptions = computed(() => [{ label: '全部课程', value: '' }, ...wCourses.value.map((c) => ({ label: c, value: c }))])
 const wChapterOptions = computed(() => [{ label: '全部章节', value: '' }, ...wChapters.value.map((k) => ({ label: k, value: k }))])
+// ---------- 错题本批量选择重练 ----------
+const wSelectedIds = ref(new Set<string>())
+function toggleWSelect(id: string) {
+  const next = new Set(wSelectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  wSelectedIds.value = next
+}
+const wPageAllSelected = computed(
+  () => wPaged.value.length > 0 && wPaged.value.every((w) => wSelectedIds.value.has(w.question.id)),
+)
+function toggleWSelectAll() {
+  const next = new Set(wSelectedIds.value)
+  const all = wPageAllSelected.value
+  for (const w of wPaged.value) {
+    if (all) next.delete(w.question.id)
+    else next.add(w.question.id)
+  }
+  wSelectedIds.value = next
+}
+function practiceSelected() {
+  const items = wrongBook.value.filter((w) => wSelectedIds.value.has(w.question.id))
+  if (!items.length) return
+  practiceItems(items)
+  wSelectedIds.value = new Set()
+}
+
 watch(wCourse, () => {
   wChapter.value = ''
+  wSelectedIds.value = new Set()
 })
 
 // ---------- 移出错题本（确认弹窗） ----------
@@ -591,7 +629,7 @@ function detailRemove() {
             <div class="qp-meta">
               <span class="text-caption">已提交 {{ submittedCount }} / {{ questions.length }}</span>
               <span v-if="sessionMode === 'wrongbook'" class="tag tag-blue">错题重练</span>
-              <button v-else class="btn btn-secondary btn-sm" type="button" @click="startGenerate()">
+              <button v-else class="btn btn-secondary btn-sm" type="button" @click="regenerateNow()">
                 <AppIcon name="refresh" :size="13" /> 重新生成题目
               </button>
             </div>
@@ -664,23 +702,34 @@ function detailRemove() {
               v-model="answers[curQ.id]"
               class="textarea"
               rows="4"
-              placeholder="写下你的答案，提交后对照参考答案自评"
+              placeholder="写下你的答案，提交后对照参考答案"
               :disabled="isGraded(curQ)"
             ></textarea>
 
-            <!-- 切换与提交 -->
+            <!-- 切换与提交：单题会话只保留「提交本题」；多题会话显示翻题导航，全部答完才出现「提交全部答案」 -->
             <div class="q-nav">
-              <button class="btn btn-secondary" type="button" :disabled="current === 0" @click="current--">
+              <button
+                v-if="questions.length > 1"
+                class="btn btn-secondary"
+                type="button"
+                :disabled="current === 0"
+                @click="current--"
+              >
                 <AppIcon name="chevron-left" :size="14" /> 上一题
               </button>
               <div class="q-nav-right">
-                <button v-if="current < questions.length - 1" class="btn btn-secondary" type="button" @click="current++">
+                <button
+                  v-if="questions.length > 1 && current < questions.length - 1"
+                  class="btn btn-secondary"
+                  type="button"
+                  @click="current++"
+                >
                   下一题 <AppIcon name="chevron-right" :size="14" />
                 </button>
                 <button v-if="!isGraded(curQ)" class="btn btn-primary" type="button" :disabled="!canGradeOne(curQ)" @click="gradeOne(curQ)">
                   提交本题
                 </button>
-                <button v-if="!allGraded" class="btn btn-secondary" type="button" @click="submitAll">提交全部答案</button>
+                <button v-if="showSubmitAll" class="btn btn-secondary" type="button" @click="submitAll">提交全部答案</button>
               </div>
             </div>
 
@@ -692,17 +741,6 @@ function detailRemove() {
                   {{ resultText(curQ) }}
                 </span>
                 <span class="tag tag-purple">{{ curQ.knowledge }}</span>
-              </div>
-
-              <!-- 简答题：自评 -->
-              <div v-if="curQ.type === 'short' && graded[curQ.id]?.right === null" class="rp-self">
-                <span class="text-sm">对照参考答案，给自己评个分：</span>
-                <button class="btn btn-secondary btn-sm" type="button" @click="selfGrade(curQ, true)">
-                  <AppIcon name="check" :size="13" /> 答对了
-                </button>
-                <button class="btn btn-secondary btn-sm" type="button" @click="selfGrade(curQ, false)">
-                  <AppIcon name="x" :size="13" /> 答错了
-                </button>
               </div>
 
               <div class="rp-grid" :class="{ stacked: curQ.type === 'short' }">
@@ -747,7 +785,7 @@ function detailRemove() {
                   @click="addWrong(curQ)"
                 >
                   <AppIcon :name="isWrongAdded(curQ) ? 'check' : 'plus'" :size="13" />
-                  {{ isWrongAdded(curQ) ? '已在错题本' : '加入错题本' }}
+                  {{ isWrongAdded(curQ) ? '已加入错题本' : '加入错题本' }}
                 </button>
               </div>
             </div>
@@ -759,13 +797,12 @@ function detailRemove() {
               <div class="bn-title"><AppIcon name="flag" :size="16" /> 本次练习完成</div>
               <div class="bn-stats text-sm">
                 答对 <b class="c-ok">{{ rightCount }}</b> 题 · 答错 <b class="c-err">{{ wrongCount }}</b> 题
-                <template v-if="pendingGradeCount"> · 待自评 <b>{{ pendingGradeCount }}</b> 题</template>
                 <template v-if="accuracy !== null"> · 正确率 <b>{{ accuracy }}%</b></template>
               </div>
             </div>
             <div class="bn-actions">
               <template v-if="sessionMode === 'normal'">
-                <button class="btn btn-primary" type="button" @click="startGenerate()">
+                <button class="btn btn-primary" type="button" @click="regenerateNow()">
                   <AppIcon name="refresh" :size="14" /> 重新生成题目
                 </button>
               </template>
@@ -794,6 +831,18 @@ function detailRemove() {
             <AppSelect v-model="wChapter" :options="wChapterOptions" class="w-select" aria-label="按章节筛选错题" />
           </div>
 
+          <!-- 批量选择重练：勾选错题 → 一键进入重练会话 -->
+          <div v-if="wFiltered.length" class="w-batch-bar">
+            <label class="w-check">
+              <input type="checkbox" :checked="wPageAllSelected" @change="toggleWSelectAll" />
+              <span>全选本页</span>
+            </label>
+            <span class="text-caption">已选 {{ wSelectedIds.size }} / {{ wFiltered.length }} 题</span>
+            <button class="btn btn-primary btn-sm" type="button" :disabled="!wSelectedIds.size" @click="practiceSelected">
+              <AppIcon name="refresh" :size="13" /> 重练选中（{{ wSelectedIds.size }} 题）
+            </button>
+          </div>
+
           <div v-if="wFiltered.length" class="w-list">
             <!-- 点击卡片任意处查看题目详情（内部按钮除外） -->
             <div
@@ -808,6 +857,9 @@ function detailRemove() {
             >
               <div class="w-top">
                 <div class="flex items-center gap-xs flex-wrap">
+                  <label class="w-check" title="选择重练" @click.stop>
+                    <input type="checkbox" :checked="wSelectedIds.has(w.question.id)" @change="toggleWSelect(w.question.id)" @click.stop />
+                  </label>
                   <span class="tag">{{ QUIZ_TYPE_TEXT[w.question.type] }}</span>
                   <span class="tag" :class="diffTag[w.question.difficulty]">{{ w.question.difficulty }}</span>
                 </div>
@@ -1134,6 +1186,24 @@ function detailRemove() {
 }
 .w-item:hover { border-color: var(--hairline-strong); box-shadow: var(--shadow-card); }
 .w-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+/* 批量选择重练：勾选框（视觉对齐 NotesPage 的 nc-check）+ 批量操作条 */
+.w-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.w-check input {
+  appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 0;
+  border: 1.5px solid var(--border-strong); border-radius: 5px;
+  background: var(--canvas); cursor: pointer; flex-shrink: 0;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.w-check input:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.w-check input:checked {
+  background: var(--accent) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 6 9 17 4 12'/></svg>") center/12px no-repeat;
+  border-color: var(--accent);
+}
+.w-batch-bar {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin-top: 12px; padding: 10px 14px;
+  border: 1px solid var(--hairline); border-radius: var(--radius-md); background: var(--surface-soft);
+}
 .w-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .w-stem { font-size: 14px; font-weight: 600; line-height: 1.65; color: var(--ink); }
 .w-ans { display: flex; gap: 16px; flex-wrap: wrap; }
