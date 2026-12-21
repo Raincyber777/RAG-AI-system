@@ -100,3 +100,44 @@ export async function removeFromWrongBook(id: string) {
   wrongBook.value = wrongBook.value.filter((w) => w.question.id !== id)
   newWrongIds.value = newWrongIds.value.filter((n) => n !== id)
 }
+
+// ---------- 练习会话持久化：刷新 / 跳页后恢复正在练习的题目、作答与批改进度 ----------
+// 口径对齐 StudioPage 的 studioStore：按用户 uid 隔离，localStorage 存储（题目为纯 JSON）
+export interface PersistQuizSession {
+  questions: QuizQuestion[]
+  answers: Record<string, string>
+  graded: Record<string, { right: boolean | null; my: string }>
+  current: number
+  mode: 'normal' | 'wrongbook'
+  generatedKeys: string[]
+  filters: { courseId: string; noteId: string; types: string[]; difficulties: string[]; count: number }
+  genWasRunning: boolean
+}
+
+const sessionKey = (uid: string | number) => `zy_quiz_session:${uid}`
+
+export function saveQuizSession(uid: string | number | null, s: PersistQuizSession): void {
+  try {
+    // 有作答中的会话、或正在生成（生成中刷新：generatedKeys 已保存，防止恢复后重复出题）才落盘
+    if (uid === null || (!s.questions.length && !s.genWasRunning)) return
+    localStorage.setItem(sessionKey(uid), JSON.stringify(s))
+  } catch {
+    /* 配额 / 序列化失败：放弃（题目为纯 JSON，正常不会失败） */
+  }
+}
+
+export function loadQuizSession(uid: string | number | null): PersistQuizSession | null {
+  try {
+    if (uid === null) return null
+    const raw = localStorage.getItem(sessionKey(uid))
+    if (!raw) return null
+    const rec = JSON.parse(raw) as PersistQuizSession
+    if (!Array.isArray(rec.questions) || typeof rec.answers !== 'object' || !rec.answers || typeof rec.graded !== 'object' || !rec.graded) {
+      return null
+    }
+    if (!rec.questions.length && !rec.genWasRunning) return null
+    return rec
+  } catch {
+    return null
+  }
+}

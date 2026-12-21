@@ -13,7 +13,7 @@ import { ElMessage } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
 import AppSelect from '@/components/AppSelect.vue'
 import { classNotes, ensureNotesLoaded } from '@/store/study'
-import { isGuest } from '@/store/auth'
+import { isGuest, currentUser } from '@/store/auth'
 import { quizApi } from '@/api'
 import { ApiError } from '@/api/http'
 import {
@@ -29,9 +29,11 @@ import {
   type QuizDifficulty,
   type QuizFilter,
 } from '@/mock/quiz'
-import { wrongBook, newWrongIds, markWrongBookRead, addToWrongBook, removeFromWrongBook, refreshWrongBook, type WrongBookItem } from '@/store/quiz'
+import { wrongBook, newWrongIds, markWrongBookRead, addToWrongBook, removeFromWrongBook, refreshWrongBook, saveQuizSession, loadQuizSession, type WrongBookItem } from '@/store/quiz'
 
 // ---------- 顶部页签 ----------
+// 组件名固定：AppLayout 的 keep-alive include 依赖它，路由切走再回来保持练习现场
+defineOptions({ name: 'QuizPage' })
 const tab = ref<'practice' | 'wrong'>('practice')
 /** 页签角标：只显示新错题（练习中新做错）的个数，进入错题本查看后清零消失 */
 const newWrongCount = computed(() => newWrongIds.value.length)
@@ -129,6 +131,27 @@ async function ensurePoolLoaded(): Promise<QuizQuestion[]> {
 onMounted(() => {
   void ensureNotesLoaded()
   void ensurePoolLoaded()
+  // 恢复现场：正在练习的会话（题目 / 作答 / 批改 / 当前题号）、出题守卫与筛选条件
+  // （生成中刷新的情况只恢复守卫与筛选——出题请求后端已照常完成，题库重新拉取即包含新题，不会重复出题）
+  const saved = loadQuizSession(persistUid.value)
+  if (!saved) return
+  generatedKeys.clear()
+  for (const k of saved.generatedKeys) generatedKeys.add(k)
+  if (saved.filters) {
+    courseId.value = saved.filters.courseId
+    noteId.value = saved.filters.noteId
+    types.value = (saved.filters.types as QuizTypeGroup[]) ?? types.value
+    difficulties.value = (saved.filters.difficulties as QuizDifficulty[]) ?? difficulties.value
+    count.value = saved.filters.count ?? 10
+  }
+  if (!saved.questions.length) return
+  questions.value = saved.questions
+  for (const k of Object.keys(answers)) delete answers[k]
+  Object.assign(answers, saved.answers)
+  for (const k of Object.keys(graded)) delete graded[k]
+  Object.assign(graded, saved.graded)
+  sessionMode.value = saved.mode
+  current.value = Math.min(Math.max(saved.current, 0), saved.questions.length - 1)
 })
 
 function filterObj(): QuizFilter {
@@ -215,6 +238,32 @@ const sessionMode = ref<'normal' | 'wrongbook'>('normal')
 const answers = reactive<Record<string, string>>({})
 const graded = reactive<Record<string, { right: boolean | null; my: string }>>({})
 const current = ref(0)
+
+// ---------- 刷新 / 跳页保现场：练习会话 + 出题守卫 + 筛选条件按 uid 落 localStorage ----------
+const persistUid = computed(() => currentUser.value?.id ?? null)
+watch(
+  [questions, answers, graded, current, sessionMode, genState],
+  () => {
+    if (persistUid.value == null) return
+    saveQuizSession(persistUid.value, {
+      questions: questions.value,
+      answers: { ...answers },
+      graded: { ...graded },
+      current: current.value,
+      mode: sessionMode.value,
+      generatedKeys: [...generatedKeys],
+      filters: {
+        courseId: courseId.value,
+        noteId: noteId.value,
+        types: [...types.value],
+        difficulties: [...difficulties.value],
+        count: count.value,
+      },
+      genWasRunning: genState.value === 'generating',
+    })
+  },
+  { deep: true },
+)
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F']
 const letter = (i: number) => LETTERS[i] ?? ''

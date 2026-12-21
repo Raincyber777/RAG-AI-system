@@ -242,7 +242,7 @@ function guestDrop(e: DragEvent) {
                （问答：会话与输入内容；工作台：已选材料 / 生成进度 / 流式渲染进度） -->
           <router-view v-slot="{ Component }">
             <Transition name="page-shuffle" mode="out-in">
-              <keep-alive include="QAPage,StudioPage">
+              <keep-alive include="QAPage,StudioPage,QuizPage">
                 <component :is="Component" />
               </keep-alive>
             </Transition>
