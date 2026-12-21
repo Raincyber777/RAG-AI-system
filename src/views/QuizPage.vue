@@ -9,6 +9,7 @@
  *      → 错题本支持按课程 / 章节筛选重练，点击错题卡片可查看题目详情，列表分页展示
  */
 import { ref, reactive, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ElMessage } from 'element-plus'
 import AppIcon from '@/components/AppIcon.vue'
 import AppSelect from '@/components/AppSelect.vue'
 import { classNotes, ensureNotesLoaded } from '@/store/study'
@@ -350,15 +351,19 @@ function pillClass(q: QuizQuestion, i: number) {
 const inBookIds = computed(() => new Set(wrongBook.value.map((w) => w.question.id)))
 const isWrongAdded = (q: QuizQuestion) => inBookIds.value.has(q.id)
 const wrongCountOf = (id: string) => wrongBook.value.find((w) => w.question.id === id)?.wrongCount ?? 0
-/** 手动加入错题本：本地即时呈现 + 调后端入本（答错不再自动入本，由用户在此显式加入） */
+/** 手动加入错题本：本地即时呈现 → 调后端入本 → 成功后对账刷新；失败回滚本地并提示。
+ * 刷新必须等 POST 成功后再发起——过早刷新会拿回不含新记录的旧列表，把刚加入的项覆盖掉 */
 function addWrong(q: QuizQuestion) {
-  addToWrongBook(q, graded[q.id]?.my ?? '')
-  if (!isGuest.value && Number.isFinite(Number(q.id))) {
-    void quizApi
-      .wrongAdd(Number(q.id), graded[q.id]?.my ?? '')
-      .then(() => refreshWrongBook())
-      .catch(() => {})
-  }
+  if (isGuest.value || !Number.isFinite(Number(q.id))) return
+  const my = graded[q.id]?.my ?? ''
+  addToWrongBook(q, my)
+  void quizApi
+    .wrongAdd(Number(q.id), my)
+    .then(() => refreshWrongBook())
+    .catch(() => {
+      removeFromWrongBook(q.id) // 入本失败：回滚本地乐观状态，保持与后端一致
+      ElMessage.error('加入错题本失败，请稍后重试')
+    })
 }
 function mastered(q: QuizQuestion) {
   removeFromWrongBook(q.id)

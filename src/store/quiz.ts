@@ -68,7 +68,9 @@ export async function refreshWrongBook(): Promise<void> {
   return wrongInFlight
 }
 
-/** 加入错题本（练习中做错）：本地即时呈现，随后与后端对账；已存在则只更新作答与错误次数 */
+/** 加入错题本：本地即时呈现（乐观更新）。注意：这里不要触发对账刷新——
+ * 加入接口的响应回执（wrId）由调用方在 POST 成功后 refreshWrongBook 对账；
+ * 若在 POST 之前先刷新，拿回的是不含新记录的旧列表，会把刚加入的项覆盖掉（按钮闪动 / 需点多次） */
 export function addToWrongBook(q: QuizQuestion, myAnswer: string): boolean {
   const exist = wrongBook.value.find((w) => w.question.id === q.id)
   const time = new Date().toLocaleString('zh-CN', { hour12: false })
@@ -82,7 +84,6 @@ export function addToWrongBook(q: QuizQuestion, myAnswer: string): boolean {
   }
   // 无论新旧，练习中再次做错都算「新错题」，角标重新亮起
   if (!newWrongIds.value.includes(q.id)) newWrongIds.value.push(q.id)
-  void refreshWrongBook() // 与后端对账，补全 wrId
   return !exist
 }
 
