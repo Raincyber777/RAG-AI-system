@@ -279,6 +279,8 @@ async function syncNoteSessions() {
         id,
         title: s.note ? noteSessionTitle(id, s.title) : s.title,
         noteId: s.note ? String(s.note) : undefined,
+        pinned: !!s.pinned,
+        pinnedAt: s.pinned_at ? new Date(s.pinned_at).getTime() : undefined,
       })
     }
   } catch { /* 目录拉取失败不阻塞页面 */ }
@@ -318,14 +320,18 @@ export function createSession() {
 }
 
 export function togglePin(s: QaSession) {
-  if (s.pinned) {
-    s.pinned = false
-    s.pinnedAt = undefined
+  // s 可能是 sessionGroups 展开的副本（课内对话条目经 map 重建）——必须回写 qaSessions 原条目，
+  // 否则课内对话的置顶只改了副本、原数组不动，表现为"点了一次没反应/刷新就丢"
+  const target = qaSessions.value.find((x) => x.id === s.id)
+  if (!target) return
+  if (target.pinned) {
+    target.pinned = false
+    target.pinnedAt = undefined
   } else {
-    s.pinned = true
-    s.pinnedAt = Date.now()
+    target.pinned = true
+    target.pinnedAt = Date.now()
   }
-  if (s.noteId) void qaApi.updateSession(s.noteId, { pinned: s.pinned }).catch(() => {})
+  if (target.noteId) void qaApi.updateSession(target.noteId, { pinned: target.pinned }).catch(() => {})
 }
 
 export function startRename(s: QaSession) {
@@ -339,11 +345,12 @@ export function startRename(s: QaSession) {
 }
 
 export function commitRename() {
-  const s = qaSessions.value.find((x) => x.id === editId.value)
+  // 同 togglePin：编辑的可能是 sessionGroups 的副本，回写 qaSessions 原条目
+  const target = qaSessions.value.find((x) => x.id === editId.value)
   const t = editTitle.value.trim()
-  if (s && t) {
-    s.title = t
-    if (s.noteId) void qaApi.updateSession(s.noteId, { title: t }).catch(() => {})
+  if (target && t) {
+    target.title = t
+    if (target.noteId) void qaApi.updateSession(target.noteId, { title: t }).catch(() => {})
   }
   editId.value = null
 }

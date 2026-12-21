@@ -165,6 +165,7 @@ export interface ApiQaSession {
   title: string
   note: number | null
   pinned: boolean
+  pinned_at?: string
   question_count: number
   created_at: string
   updated_at: string
