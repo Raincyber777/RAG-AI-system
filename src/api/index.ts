@@ -378,6 +378,8 @@ export const quizApi = {
   submit: (id: number, answer: string) =>
     request<ApiSubmitResult>(`/quiz/${id}/submit/`, { method: 'POST', data: { answer } }),
   wrongList: () => listAll<ApiWrongRecord>('/quiz/wrong/'),
+  wrongAdd: (quizId: number, myAnswer: string) =>
+    request<ApiWrongRecord>('/quiz/wrong/add/', { method: 'POST', data: { quiz_id: quizId, my_answer: myAnswer } }),
   wrongRemove: (id: number) => request<void>(`/quiz/wrong/${id}/`, { method: 'DELETE' }),
 }
 

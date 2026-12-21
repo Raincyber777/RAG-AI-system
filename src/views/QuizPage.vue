@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
  * 自创题练习：基于已完成的课堂纪要生成练习题并作答
+ * 错题本口径（2026-12-21）：用户手动管理——答错不入本、答对不出本，加入 / 移出均由用户显式操作
  * 流程：筛选（课程 / 章节 / 题型 / 难度 / 题量；选择题大类随机生成单选 / 多选 / 不定项）
  *      → 生成（题目来自后端题库 /quiz/；所选范围暂无题目时先调 /quiz/generate 出题入库）
  *      → 逐题作答（单选 / 多选 / 不定项 / 判断 / 填空 / 简答）→ 批改（对错 / 正确答案 / 解析 / 知识点）
@@ -267,17 +268,10 @@ function checkAnswer(q: QuizQuestion, my: string): boolean {
   // 避免前端判错入错题本、后端判对删记录——表现为错题本“存了又丢”
   return !!mine && !!truth && (mine.includes(truth) || truth.includes(mine))
 }
-/** 写入批改结果；错题重练模式下答错即时入错题本，批改结果同步后端对账错题记录 */
+/** 写入批改结果。错题本为用户手动管理（2026-12-21 口径）：
+ * 答错不再自动入本、答对不再自动移出——加入走 addWrong（/quiz/wrong/add/），移出走 mastered（已掌握按钮） */
 function applyGrade(q: QuizQuestion, right: boolean | null, my: string) {
   graded[q.id] = { right, my }
-  if (sessionMode.value === 'wrongbook' && right === false) addToWrongBook(q, my)
-  // 批改结果同步后端（简答待自评除外）：答错由后端记录错题、重练答对自动移出，随后拉取对账
-  if (right !== null && !isGuest.value && Number.isFinite(Number(q.id))) {
-    void quizApi
-      .submit(Number(q.id), my)
-      .then(() => refreshWrongBook())
-      .catch(() => {})
-  }
 }
 function gradeOne(q: QuizQuestion) {
   if (graded[q.id]) return
@@ -356,8 +350,15 @@ function pillClass(q: QuizQuestion, i: number) {
 const inBookIds = computed(() => new Set(wrongBook.value.map((w) => w.question.id)))
 const isWrongAdded = (q: QuizQuestion) => inBookIds.value.has(q.id)
 const wrongCountOf = (id: string) => wrongBook.value.find((w) => w.question.id === id)?.wrongCount ?? 0
+/** 手动加入错题本：本地即时呈现 + 调后端入本（答错不再自动入本，由用户在此显式加入） */
 function addWrong(q: QuizQuestion) {
   addToWrongBook(q, graded[q.id]?.my ?? '')
+  if (!isGuest.value && Number.isFinite(Number(q.id))) {
+    void quizApi
+      .wrongAdd(Number(q.id), graded[q.id]?.my ?? '')
+      .then(() => refreshWrongBook())
+      .catch(() => {})
+  }
 }
 function mastered(q: QuizQuestion) {
   removeFromWrongBook(q.id)
@@ -764,29 +765,30 @@ function detailRemove() {
                   <AppIcon :name="sourceIcon(curQ.cite)" :size="12" />
                   {{ sourceLabel(curQ.cite) }} · {{ curQ.chapter }}
                 </span>
-                <span v-if="sessionMode === 'wrongbook' && graded[curQ.id]?.right === false" class="text-caption">
-                  已记入错题本 · 累计错误 {{ wrongCountOf(curQ.id) }} 次
+                <span v-if="isWrongAdded(curQ)" class="text-caption">
+                  已在错题本 · 累计错误 {{ wrongCountOf(curQ.id) }} 次
                 </span>
-                <!-- 错题重练：答对可移出错题本 -->
+                <!-- 错题本为用户手动管理：任何时候都可移出 -->
                 <button
-                  v-if="sessionMode === 'wrongbook' && graded[curQ.id]?.right === true && isWrongAdded(curQ)"
+                  v-if="sessionMode === 'wrongbook' && isWrongAdded(curQ)"
                   class="btn btn-secondary btn-sm"
                   type="button"
                   @click="mastered(curQ)"
                 >
                   <AppIcon name="check" :size="13" /> 已掌握，移出错题本
                 </button>
-                <!-- 普通练习：答错一键加入错题本 -->
+                <!-- 答错的题由用户自己决定是否加入错题本：点击后按钮消失，变为已加入标记 -->
                 <button
-                  v-if="sessionMode === 'normal' && graded[curQ.id]?.right === false"
+                  v-if="graded[curQ.id]?.right === false && !isWrongAdded(curQ)"
                   class="btn btn-secondary btn-sm"
                   type="button"
-                  :disabled="isWrongAdded(curQ)"
                   @click="addWrong(curQ)"
                 >
-                  <AppIcon :name="isWrongAdded(curQ) ? 'check' : 'plus'" :size="13" />
-                  {{ isWrongAdded(curQ) ? '已加入错题本' : '加入错题本' }}
+                  <AppIcon name="plus" :size="13" /> 加入错题本
                 </button>
+                <span v-if="graded[curQ.id]?.right === false && isWrongAdded(curQ)" class="wb-added text-caption">
+                  <AppIcon name="check" :size="13" /> 已加入错题本
+                </span>
               </div>
             </div>
           </section>
