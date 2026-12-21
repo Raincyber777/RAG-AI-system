@@ -375,6 +375,37 @@ export function removeSession(s: QaSession) {
   }
 }
 
+// ---------- 纪要删除联动：纪要没了（我的纪要删除 / 覆盖重新生成 / 删课程）时，它的问答会话一并清场 ----------
+// 后端已级联删除会话记录；课内对话的 session id 即纪要 id，这里同步清掉本地消息表与任务，
+// 正在查看的对话回到空态，避免「左侧列表空了、右侧对话还挂着」的撕裂状态
+let knownNoteIds = new Set(classNotes.value.map((n) => n.id))
+watch(classNotes, (notes) => {
+  const ids = new Set(notes.map((n) => n.id))
+  const removed = [...knownNoteIds].filter((id) => !ids.has(id))
+  knownNoteIds = ids
+  if (!removed.length) return
+  const route = useRouteSafe()
+  let touchedActive = false
+  for (const noteId of removed) {
+    delete messageStore[noteId]
+    loadedSessions.delete(noteId)
+    const task = askTasks.get(noteId)
+    if (task) stopTask(task)
+    qaSessions.value = qaSessions.value.filter((s) => s.id !== noteId)
+    if (route?.query.note === noteId) void routeReplace({ query: { ...route.query, note: undefined } })
+    if (activeSessionId.value === noteId) touchedActive = true
+  }
+  if (touchedActive) {
+    const first = qaSessions.value[0]
+    if (first) {
+      activeSessionId.value = first.id
+      messagesFor(first.id)
+    } else {
+      activeSessionId.value = ''
+    }
+  }
+}, { deep: true })
+
 // 路由实例延迟注入（store 脱离组件树也可工作；App.vue 挂载后由 QAPage/FloatingChat 注入）
 let _route: ReturnType<typeof useRoute> | null = null
 let _router: ReturnType<typeof useRouter> | null = null
