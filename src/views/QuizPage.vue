@@ -765,10 +765,19 @@ function detailRemove() {
                   <AppIcon :name="sourceIcon(curQ.cite)" :size="12" />
                   {{ sourceLabel(curQ.cite) }} · {{ curQ.chapter }}
                 </span>
-                <span v-if="isWrongAdded(curQ)" class="text-caption">
-                  已在错题本 · 累计错误 {{ wrongCountOf(curQ.id) }} 次
+                <!-- 答完的题（答对 / 答错均可）由用户自己决定是否加入错题本：点击后按钮消失，变为已加入标记 -->
+                <button
+                  v-if="isGraded(curQ) && !isWrongAdded(curQ)"
+                  class="btn btn-secondary btn-sm"
+                  type="button"
+                  @click="addWrong(curQ)"
+                >
+                  <AppIcon name="plus" :size="13" /> 加入错题本
+                </button>
+                <span v-if="isGraded(curQ) && isWrongAdded(curQ)" class="wb-added text-caption">
+                  <AppIcon name="check" :size="13" /> 已加入错题本
                 </span>
-                <!-- 错题本为用户手动管理：任何时候都可移出 -->
+                <!-- 错题本为用户手动管理：错题重练中任何时候都可移出 -->
                 <button
                   v-if="sessionMode === 'wrongbook' && isWrongAdded(curQ)"
                   class="btn btn-secondary btn-sm"
@@ -777,18 +786,6 @@ function detailRemove() {
                 >
                   <AppIcon name="check" :size="13" /> 已掌握，移出错题本
                 </button>
-                <!-- 答错的题由用户自己决定是否加入错题本：点击后按钮消失，变为已加入标记 -->
-                <button
-                  v-if="graded[curQ.id]?.right === false && !isWrongAdded(curQ)"
-                  class="btn btn-secondary btn-sm"
-                  type="button"
-                  @click="addWrong(curQ)"
-                >
-                  <AppIcon name="plus" :size="13" /> 加入错题本
-                </button>
-                <span v-if="graded[curQ.id]?.right === false && isWrongAdded(curQ)" class="wb-added text-caption">
-                  <AppIcon name="check" :size="13" /> 已加入错题本
-                </span>
               </div>
             </div>
           </section>
