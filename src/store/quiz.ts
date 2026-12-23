@@ -118,8 +118,13 @@ const sessionKey = (uid: string | number) => `zy_quiz_session:${uid}`
 
 export function saveQuizSession(uid: string | number | null, s: PersistQuizSession): void {
   try {
+    if (uid === null) return
+    // 会话已清空（清除全部）：同步删除落盘记录，刷新后不再复活旧会话
+    if (!s.questions.length && !s.genWasRunning) {
+      localStorage.removeItem(sessionKey(uid))
+      return
+    }
     // 有作答中的会话、或正在生成（生成中刷新：generatedKeys 已保存，防止恢复后重复出题）才落盘
-    if (uid === null || (!s.questions.length && !s.genWasRunning)) return
     localStorage.setItem(sessionKey(uid), JSON.stringify(s))
   } catch {
     /* 配额 / 序列化失败：放弃（题目为纯 JSON，正常不会失败） */

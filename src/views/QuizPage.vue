@@ -431,6 +431,14 @@ function retrySession() {
   loadSession([...questions.value], sessionMode.value)
 }
 
+/** 清除全部：清空当前答题会话（题目 / 作答 / 批改 / 进度），回到生成筛选空态，便于占位新题目；
+ * 错题本记录不受影响（那是用户手动管理的独立数据） */
+function clearSession() {
+  loadSession([], sessionMode.value)
+  genState.value = 'idle'
+  genError.value = ''
+}
+
 // ---------- 错题本筛选（章节与练习页的「章节 / 知识点」口径一致：按纪要章节归类） ----------
 const wCourse = ref('')
 const wChapter = ref('')
@@ -686,6 +694,9 @@ function detailRemove() {
               <span v-if="sessionMode === 'wrongbook'" class="tag tag-blue">错题重练</span>
               <button v-else class="btn btn-secondary btn-sm" type="button" @click="regenerateNow()">
                 <AppIcon name="refresh" :size="13" /> 重新生成题目
+              </button>
+              <button class="btn btn-secondary btn-sm" type="button" title="清空当前答题会话，错题本不受影响" @click="clearSession()">
+                <AppIcon name="trash" :size="13" /> 清除全部
               </button>
             </div>
           </section>
