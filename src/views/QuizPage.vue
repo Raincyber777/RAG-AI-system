@@ -438,6 +438,11 @@ function clearSession() {
   genState.value = 'idle'
   errorMsg.value = ''
 }
+const showClearConfirm = ref(false)
+function confirmClear() {
+  showClearConfirm.value = false
+  clearSession()
+}
 
 // ---------- 错题本筛选（章节与练习页的「章节 / 知识点」口径一致：按纪要章节归类） ----------
 const wCourse = ref('')
@@ -695,7 +700,7 @@ function detailRemove() {
               <button v-else class="btn btn-secondary btn-sm" type="button" @click="regenerateNow()">
                 <AppIcon name="refresh" :size="13" /> 重新生成题目
               </button>
-              <button class="btn btn-secondary btn-sm" type="button" title="清空当前答题会话，错题本不受影响" @click="clearSession()">
+              <button class="btn btn-secondary btn-sm" type="button" title="清空当前答题会话，错题本不受影响" @click="showClearConfirm = true">
                 <AppIcon name="trash" :size="13" /> 清除全部
               </button>
             </div>
@@ -1001,6 +1006,18 @@ function detailRemove() {
         <div class="modal-actions">
           <button class="btn btn-secondary" type="button" @click="removeTarget = null">取消</button>
           <button class="btn btn-danger" type="button" @click="confirmRemove">确认移出</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 清除全部确认弹窗：清空会话不可恢复，先确认再动手 -->
+    <div v-if="showClearConfirm" class="modal-mask" @click.self="showClearConfirm = false">
+      <div class="modal modal-sm">
+        <div class="modal-title">清除全部练习</div>
+        <p class="modal-sub">将清空当前会话的全部题目、作答与批改进度（不影响错题本），回到生成筛选空态。此操作不可恢复。</p>
+        <div class="modal-actions">
+          <button class="btn btn-secondary" type="button" @click="showClearConfirm = false">再想想</button>
+          <button class="btn btn-danger" type="button" @click="confirmClear">确认清空</button>
         </div>
       </div>
     </div>
