@@ -436,7 +436,7 @@ function retrySession() {
 function clearSession() {
   loadSession([], sessionMode.value)
   genState.value = 'idle'
-  genError.value = ''
+  errorMsg.value = ''
 }
 
 // ---------- 错题本筛选（章节与练习页的「章节 / 知识点」口径一致：按纪要章节归类） ----------
