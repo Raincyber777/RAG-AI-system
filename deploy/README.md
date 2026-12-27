@@ -4,15 +4,16 @@ push 到 `main` / `txy` 分支即自动构建并发布，无需登录服务器�
 
 ## 架构
 
-> 该 ECS 与其他项目（控糖管家，占 80/443/8000）共用一台机器，
-> RAG 全部走独立端口，互不干扰。
+> 该 ECS 与其他项目（控糖管家，占 80/443/8000）共用一台机器：
+> RAG 站点以**备案域名 + 正式 CA 证书**为主入口（443，SNI 区分站点），
+> 8081 / 8082 独立端口并行保留，互不干扰。
 
 ```
 GitHub push
   └─ GitHub Actions：npm ci → npm run build（含类型检查）→ 打包 dist
        └─ SSH 上传 ECS，原子切换发布目录
-            ├─ /var/www/rag-user   ← 用户端（nginx :8082 + HTTPS :8443）
-            └─ /var/www/rag-admin  ← 管理端（nginx :8081 + HTTPS :8444）
+            ├─ /var/www/rag-user   ← 用户端（https://xn--48sr1x1rtf3j.com，443 主入口 + :8082 并行）
+            └─ /var/www/rag-admin  ← 管理端（https://admin.xn--48sr1x1rtf3j.com，443 + :8081 并行）
                   └─ /api、/media → 反代本机 Django(:8080)
 ```
 
@@ -45,46 +46,36 @@ Variables（注意在 **Variables** 标签页，不是 Secrets；两个仓库的
 
 | 仓库 | 名称 | 值 |
 |---|---|---|
-| 用户端 RAG-AI-system | `VITE_ADMIN_ORIGIN` | `https://39.96.61.195:8444` |
-| 管理端 RAG-admin | `VITE_USER_ORIGIN` | `https://39.96.61.195:8443` |
+| 用户端 RAG-AI-system | `VITE_ADMIN_ORIGIN` | `https://admin.xn--48sr1x1rtf3j.com` |
+| 管理端 RAG-admin | `VITE_USER_ORIGIN` | `https://xn--48sr1x1rtf3j.com` |
 
-> 这两个值会编译进前端，用于两端互跳（SSO / 退出回跳），**端口不能漏**。
-> 有域名后改成域名即可。
+> 这两个值会编译进前端，用于两端互跳（SSO / 退出回跳）。
+> 域名已 ICP 备案，证书为 DigiCert 签发的正式 DV 证书（2027-02 到期，届时记得续签）。
 
 ### 3. 服务器：nginx 站点配置
 
-把本目录的 `nginx-rag.conf` 上传到服务器（用户端站点监听 **8082 + 8443(HTTPS)**，管理端 **8081 + 8444(HTTPS)**）：
+把本目录的 `nginx-rag.conf` 上传到服务器（与线上配置一致：**443 域名主入口 + 8081 / 8082 并行**）：
 
 ```bash
 scp deploy/nginx-rag.conf root@39.96.61.195:/etc/nginx/conf.d/rag.conf
 ssh root@39.96.61.195 "nginx -t && systemctl reload nginx"
 ```
 
-并在阿里云控制台 **安全组** 放行 **8081 / 8082 / 8443 / 8444** 入方向（80/443 已被其他项目占用，不要动）。
-Django 部署后其 `ALLOWED_HOSTS` / `CSRF_TRUSTED_ORIGINS` 需包含服务器 IP。
+阿里云控制台 **安全组** 需放行 **80 / 443 / 8081 / 8082** 入方向（443 为域名主入口，80 跳转 HTTPS）。
+Django 部署后其 `ALLOWED_HOSTS` 需包含备案域名（`xn--48sr1x1rtf3j.com` 及 `admin.xn--48sr1x1rtf3j.com`）。
 
-### 3.1 语音识别需要 HTTPS（自签证书）
+### 3.1 语音识别需要 HTTPS（已由正式证书满足）
 
-浏览器只在不安全上下文以外的源开放麦克风（getUserMedia），所以录音功能必须走 HTTPS 入口
-`https://39.96.61.195:8443`。证书为自签（无域名时 Let's Encrypt 不可用），浏览器首次访问会警告，
-点「高级 → 继续前往」即可，同一浏览器信任一次后续不再提示。重新生成证书（10 年期，含 IP SAN）：
-
-```bash
-ssh root@39.96.61.195 'mkdir -p /etc/nginx/ssl && openssl req -x509 -nodes -newkey rsa:2048 \
-  -days 3650 -keyout /etc/nginx/ssl/rag.key -out /etc/nginx/ssl/rag.crt \
-  -subj "/CN=39.96.61.195" -addext "subjectAltName=IP:39.96.61.195" \
-  && systemctl reload nginx'
-```
-
-> 换域名后：把证书换成正式签发（阿里云免费 DV 证书），nginx 里改证书路径并把
-> `VITE_*_ORIGIN` 变量改成域名即可，无需改代码。
+浏览器只在不安全上下文以外的源开放麦克风（getUserMedia），录音功能必须走 HTTPS 入口。
+域名已 ICP 备案并签发正式 CA 证书（DigiCert DV，有效期至 2027-02），访问无任何安全提示；
+**证书到期（2027-02-15）前记得在证书服务重新签发并更新 nginx 证书文件**。
 
 ### 4. 触发
 
 push 代码（或 Actions 页 `workflow_dispatch` 手动跑）后访问：
 
-- 用户端：`https://39.96.61.195:8443`（**语音识别必须用这个**，自签证书需信任一次；http://39.96.61.195:8082 仍并行可用）
-- 管理端：`https://39.96.61.195:8444`（自签证书需信任一次；http://39.96.61.195:8081 仍并行可用）
+- 用户端：`https://xn--48sr1x1rtf3j.com`（备案域名主入口；http://39.96.61.195:8082 仍并行可用）
+- 管理端：`https://admin.xn--48sr1x1rtf3j.com`（http://39.96.61.195:8081 仍并行可用）
 
 ## 日常使用
 
